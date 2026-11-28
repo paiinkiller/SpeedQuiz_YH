@@ -1686,7 +1686,7 @@ $('#pmPaste').addEventListener('click', async ()=>{
 });
 $('#pmGoogle').addEventListener('click',()=>{
   if(!pmCur) return;
-  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(pmCur+(catOf(pmTab).movie?' 영화 포스터':'')),'_blank');
+  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(pmCur+(catOf(pmTab).movie?' 영화 스틸컷':'')),'_blank');
   pmMsg('사진을 길게 눌러 복사 → 여기서 붙여넣기 (화면 분할이면 끌어다 놓기)');
 });
 $('#pmFileBtn').addEventListener('click',()=>$('#pmFile').click());
