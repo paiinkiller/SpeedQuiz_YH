@@ -130,6 +130,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .sug button img{width:100%;height:100%;object-fit:cover;display:block}
 .sug button span{position:absolute;left:0;right:0;bottom:0;padding:5px 6px;font-size:11px;font-weight:500;background:linear-gradient(transparent,rgba(0,0,0,.85));text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sug button.saving{border-color:var(--accent);opacity:.6}
+#pmMore.spin{opacity:.5;pointer-events:none}
 .pick-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .pick-actions button{padding:10px 14px;font-size:14px}
 .drop{margin-top:12px;border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:14px;outline:none;min-height:60px;caret-color:transparent;-webkit-user-select:text;user-select:text}
@@ -287,7 +288,8 @@ input:focus,select:focus{border-color:var(--accent)}
 
     <div class="pm-sec hidden" id="pmPick">
       <div class="pick">
-        <div class="pick-head"><span>② 사진 고르기 ·</span><b id="pmPickName"></b><span class="spacer"></span><span class="muted" id="pmMsg" style="font-size:14px"></span></div>
+        <div class="pick-head"><span>② 사진 고르기 ·</span><b id="pmPickName"></b><button class="ghost" id="pmMore" style="padding:6px 12px;font-size:14px">🔄 다른 사진</button><span class="spacer"></span><span class="muted" id="pmMsg" style="font-size:14px"></span></div>
+        <div class="muted" id="pmSugInfo" style="font-size:12px;margin-top:6px"></div>
         <div class="sug" id="pmSug"></div>
         <div class="pick-actions">
           <button id="pmGoogle">🔎 구글 이미지에서 찾기</button>
@@ -1076,8 +1078,8 @@ const PhotoDB = {
 };
 let photos=[];               // [{id,cat,name,blob,url}]
 async function loadPhotos(){
-  for(const p of photos) if(p.url) URL.revokeObjectURL(p.url);
-  try{ photos=(await PhotoDB.all()).map(p=>({...p,url:URL.createObjectURL(p.blob)})); }catch(e){ photos=[]; }
+  for(const p of photos) if(p.url && p.blob) URL.revokeObjectURL(p.url);
+  try{ photos=(await PhotoDB.all()).map(p=>({...p,url: p.blob ? URL.createObjectURL(p.blob) : p.src})); }catch(e){ photos=[]; }
 }
 function photoFor(cat,name){ return photos.find(p=>p.cat===cat && p.name===name); }
 async function resizeImage(file, max=1000){
@@ -1321,7 +1323,7 @@ function hostRender(force){
           const ic=catOf(it.c);
           const ph = ic.photo ? photoFor(it.c,it.w) : null;
           const wrap=el('div',{class:'stage-wrap'});
-          if(ph) wrap.append(el('img',{class:'photo',src:ph.url,alt:''}));
+          if(ph) wrap.append(el('img',{class:'photo',src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
           else { const w=el('div',{class:'word',text:it.w}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
           if(!wrap.parentNode) stage.append(wrap);
           if(G.cat==='all') $('#hCatLabel').textContent=ic.e+' '+ic.n;
@@ -1403,7 +1405,7 @@ function pmRender(){
   const list=photos.filter(p=>p.cat===pmTab).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
   if(!list.length){ box.append(el('div',{class:'muted',style:'grid-column:1/-1;padding:14px 0;text-align:center',text:'아직 올린 사진이 없어요'})); return; }
   for(const p of list){
-    box.append(el('div',{class:'ph',onclick:e=>{ if(e.target.tagName!=='BUTTON') pmSelect(p.name,true); }}, el('img',{src:p.url,alt:''}), el('span',{text:p.name}),
+    box.append(el('div',{class:'ph',onclick:e=>{ if(e.target.tagName!=='BUTTON') pmSelect(p.name,true); }}, el('img',{src:p.url,alt:'',referrerpolicy:'no-referrer'}), el('span',{text:p.name+(p.blob?'':' 🔗')}),
       el('button',{text:'✕',title:'삭제',onclick:async()=>{ await PhotoDB.del(p.id); await loadPhotos(); pmRender(); }})));
   }
 }
@@ -1424,60 +1426,145 @@ function pmNext(){
   pmSelect(next,true);
 }
 
-/* 위키백과 추천 사진 */
-const WIKI='https://ko.wikipedia.org/w/api.php';
-async function wikiJSON(params){
-  const u=WIKI+'?'+new URLSearchParams(Object.assign({format:'json',formatversion:'2',origin:'*'},params));
-  const r=await fetch(u); if(!r.ok) throw new Error('wiki '+r.status); return r.json();
+/* 추천 사진: 위키백과 → 위키미디어 공용(인물·영화 분류) → 공용 검색 순서로 모아서 8장씩 보여줘요 */
+const WIKI='https://ko.wikipedia.org/w/api.php', COMMONS='https://commons.wikimedia.org/w/api.php', WIKIDATA='https://www.wikidata.org/w/api.php';
+const SUG_PAGE=8;
+async function apiJSON(base, params){
+  const u=base+'?'+new URLSearchParams(Object.assign({format:'json',formatversion:'2',origin:'*'},params));
+  const r=await fetch(u); if(!r.ok) throw new Error('api '+r.status); return r.json();
 }
-async function wikiImages(q, movie){
-  const s=await wikiJSON({action:'query',list:'search',srsearch: movie ? q+' 영화' : q,srlimit:'3',srnamespace:'0'});
-  const titles=((s.query&&s.query.search)||[]).map(x=>x.title);
-  if(!titles.length) return [];
-  const out=[], seen=new Set();
-  const add=(url,label)=>{ if(url && !seen.has(url)){ seen.add(url); out.push({url,label}); } };
-  const [pi,gi]=await Promise.all([
-    wikiJSON({action:'query',titles:titles.join('|'),prop:'pageimages',piprop:'thumbnail',pithumbsize:'960'}),
-    wikiJSON({action:'query',generator:'images',titles:titles[0],gimlimit:'50',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'}).catch(()=>({}))
-  ]);
-  const pages=(pi.query&&pi.query.pages)||[];
-  for(const t of titles){ const p=pages.find(x=>x.title===t); if(p&&p.thumbnail) add(p.thumbnail.source,t); }
-  for(const p of ((gi.query&&gi.query.pages)||[])){
-    const ii=p.imageinfo&&p.imageinfo[0]; if(!ii||ii.mime!=='image/jpeg') continue;
-    if(/logo|로고|flag|국기|signature|서명|icon|map|지도/i.test(p.title)) continue;
-    if(!movie && /poster|포스터/i.test(p.title)) continue;
+const wikiJSON = params => apiJSON(WIKI, params);
+const BAD_FILE=/logo|로고|flag|국기|signature|서명|icon|map|지도|coat of arms|emblem|diagram|chart|\.svg/i;
+function fileItems(pages, label, allowPoster){
+  const out=[];
+  for(const p of (pages||[])){
+    const ii=p.imageinfo&&p.imageinfo[0]; if(!ii) continue;
+    if(!/^image\/(jpeg|webp)$/.test(ii.mime||'')) continue;
+    if(BAD_FILE.test(p.title)) continue;
+    if(!allowPoster && /poster|포스터/i.test(p.title)) continue;
     if(ii.width && ii.width<250) continue;
-    add(ii.thumburl||ii.url, titles[0]);
+    out.push({url:ii.thumburl||ii.url, label});
   }
-  return out.slice(0,10);
+  return out;
 }
-async function pmSuggest(name){
-  const token=++sugToken, box=$('#pmSug');
-  box.textContent=''; box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'위키백과에서 사진 찾는 중…'}));
-  let list=[];
-  try{ list=await wikiImages(name, !!catOf(pmTab).movie); }catch(e){ list=null; }
-  if(token!==sugToken) return;
-  box.textContent='';
-  if(list===null){ box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'위키백과에 연결하지 못했어요. 아래 구글 검색이나 붙여넣기를 써 주세요.'})); return; }
-  if(!list.length){ box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'위키백과에 사진이 없어요. 구글 이미지에서 찾아 끌어다 놓거나 붙여넣어 주세요.'})); return; }
+function makeSources(name, movie){
+  const ctx={titles:[], qid:null, en:null, cat:null};
+  const q = movie ? name+' 영화' : name;
+  return [
+    // 1) 한국어 위키백과 문서의 대표 사진 + 문서 속 사진
+    async()=>{
+      const s=await wikiJSON({action:'query',list:'search',srsearch:q,srlimit:'3',srnamespace:'0'});
+      ctx.titles=((s.query&&s.query.search)||[]).map(x=>x.title);
+      if(!ctx.titles.length) return [];
+      const [pi,gi]=await Promise.all([
+        wikiJSON({action:'query',titles:ctx.titles.join('|'),prop:'pageimages|pageprops',piprop:'thumbnail',pithumbsize:'960',ppprop:'wikibase_item'}),
+        wikiJSON({action:'query',generator:'images',titles:ctx.titles[0],gimlimit:'50',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'}).catch(()=>({}))
+      ]);
+      const pages=(pi.query&&pi.query.pages)||[], out=[];
+      for(const t of ctx.titles){
+        const p=pages.find(x=>x.title===t);
+        if(p && t===ctx.titles[0] && p.pageprops) ctx.qid=p.pageprops.wikibase_item||null;
+        if(p&&p.thumbnail) out.push({url:p.thumbnail.source,label:'위키백과 · '+t});
+      }
+      return out.concat(fileItems(gi.query&&gi.query.pages, '위키백과 · '+ctx.titles[0], movie));
+    },
+    // 2) 위키데이터로 공용 분류(Category) 찾아서 그 안의 사진들
+    async()=>{
+      if(!ctx.qid) return [];
+      const d=await apiJSON(WIKIDATA,{action:'wbgetentities',ids:ctx.qid,props:'claims|labels',languages:'en|ko'});
+      const e=d.entities&&d.entities[ctx.qid]; if(!e) return [];
+      ctx.en = e.labels && e.labels.en && e.labels.en.value || null;
+      const c=e.claims&&e.claims.P373&&e.claims.P373[0]&&e.claims.P373[0].mainsnak.datavalue;
+      ctx.cat = c ? c.value : null;
+      const out=[];
+      const p18=e.claims&&e.claims.P18&&e.claims.P18[0]&&e.claims.P18[0].mainsnak.datavalue;
+      if(p18){
+        const f=await apiJSON(COMMONS,{action:'query',titles:'File:'+p18.value,prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'}).catch(()=>({}));
+        out.push(...fileItems(f.query&&f.query.pages,'위키데이터 대표 사진',true));
+      }
+      if(ctx.cat){
+        const m=await apiJSON(COMMONS,{action:'query',generator:'categorymembers',gcmtitle:'Category:'+ctx.cat,gcmtype:'file',gcmlimit:'80',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'});
+        out.push(...fileItems(m.query&&m.query.pages,'위키미디어 공용 · '+ctx.cat,movie));
+      }
+      return out;
+    },
+    // 3) 공용 검색 (영어 이름)
+    async()=>{
+      if(!ctx.en) return [];
+      const m=await apiJSON(COMMONS,{action:'query',generator:'search',gsrsearch:(movie?ctx.en+' film':ctx.en)+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'40',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'});
+      return fileItems(m.query&&m.query.pages,'공용 검색 · '+ctx.en,movie);
+    },
+    // 4) 공용 검색 (한글 이름)
+    async()=>{
+      const m=await apiJSON(COMMONS,{action:'query',generator:'search',gsrsearch:q+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'40',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'});
+      return fileItems(m.query&&m.query.pages,'공용 검색 · '+q,movie);
+    },
+  ];
+}
+let SUG=null;   // {name, token, pool, seen, sources, si, page, failed}
+async function sugFill(need){
+  const st=SUG;
+  while(st.pool.length<need && st.si<st.sources.length){
+    let items=[];
+    try{ items=await st.sources[st.si++](); }catch(e){ st.failed++; }
+    if(st!==SUG) return;
+    for(const it of items) if(it.url && !st.seen.has(it.url)){ st.seen.add(it.url); st.pool.push(it); }
+  }
+}
+function sugRender(note){
+  const st=SUG, box=$('#pmSug'); box.textContent='';
+  const list=st.pool.slice(st.page*SUG_PAGE, st.page*SUG_PAGE+SUG_PAGE);
+  $('#pmSugInfo').textContent = st.pool.length ? `${note?note+' · ':''}${st.page+1}번째 묶음 · 지금까지 사진 ${st.pool.length}장 찾음` : '';
+  if(!list.length){
+    box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',
+      text: st.failed>=st.sources.length ? '위키백과에 연결하지 못했어요. 구글 검색이나 붙여넣기를 써 주세요.' : '찾은 사진이 없어요. 구글 이미지에서 찾아 붙여넣거나 끌어다 놓아 주세요.'}));
+    return;
+  }
   for(const it of list){
     const b=el('button',{title:it.label,onclick:()=>pmSaveUrl(it.url,b)}, el('img',{src:it.url,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:()=>b.remove()}), el('span',{text:it.label}));
     box.append(b);
   }
 }
+async function pmSuggest(name){
+  const token=++sugToken;
+  SUG={name, token, pool:[], seen:new Set(), sources:makeSources(name, !!catOf(pmTab).movie), si:0, page:0, failed:0};
+  const box=$('#pmSug'); box.textContent=''; $('#pmSugInfo').textContent='';
+  box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'사진 찾는 중…'}));
+  await sugFill(SUG_PAGE);
+  if(!SUG || SUG.token!==token || token!==sugToken) return;
+  sugRender();
+}
+async function pmMore(){
+  if(!SUG || !pmCur) return;
+  const st=SUG, btn=$('#pmMore');
+  btn.classList.add('spin'); btn.textContent='🔄 찾는 중…';
+  try{
+    await sugFill((st.page+2)*SUG_PAGE);
+    if(st!==SUG) return;
+    let note='';
+    if(st.pool.length > (st.page+1)*SUG_PAGE) st.page++;
+    else { st.page=0; note= st.pool.length>SUG_PAGE ? '새 사진이 더 없어서 처음부터 다시 보여줘요' : '더 찾은 사진이 없어요'; }
+    sugRender(note);
+    $('#pmSug').scrollIntoView({block:'nearest'});
+  } finally { btn.classList.remove('spin'); btn.textContent='🔄 다른 사진'; }
+}
+$('#pmMore').addEventListener('click',pmMore);
 
 /* 저장 */
 let pmBusy=false;
-async function pmSave(blobOrFile){
+async function pmSave(blobOrFile, src){
   if(!pmCur){ pmMsg('먼저 이름을 골라 주세요'); return false; }
   if(pmBusy) return false; pmBusy=true;
   const name=pmCur, cat=pmTab;
   pmMsg('저장 중…');
   try{
-    const blob=await resizeImage(blobOrFile);
-    if(!blob) throw new Error('resize');
-    const old=photoFor(cat,name);
-    await PhotoDB.put({id: old?old.id:('ph'+Date.now()+randInt(1e6)), cat, name, blob});
+    const old=photoFor(cat,name), id=old?old.id:('ph'+Date.now()+randInt(1e6));
+    if(src){ await PhotoDB.put({id, cat, name, src}); }
+    else {
+      const blob=await resizeImage(blobOrFile);
+      if(!blob) throw new Error('resize');
+      await PhotoDB.put({id, cat, name, blob});
+    }
     await loadPhotos();
     pmBusy=false;
     if(pmFromList){ pmNext(); pmMsg(`✓ ${name} 저장! 다음으로 넘어가요`); }
@@ -1485,14 +1572,30 @@ async function pmSave(blobOrFile){
     return true;
   }catch(e){ pmBusy=false; pmMsg('사진을 저장하지 못했어요. 다른 사진으로 해 보세요.'); return false; }
 }
+function realImageUrl(u){
+  // 구글 이미지 링크(imgres?imgurl=...)면 실제 사진 주소를 꺼내요
+  try{ const x=new URL(u); const iu=x.searchParams.get('imgurl')||x.searchParams.get('mediaurl'); if(iu && /^https?:/.test(iu)) return iu; }catch(e){}
+  return u;
+}
+function loadsAsImage(url){
+  return new Promise(res=>{ const i=new Image(); i.referrerPolicy='no-referrer'; const t=setTimeout(()=>res(false),8000);
+    i.onload=()=>{ clearTimeout(t); res(i.naturalWidth>20); }; i.onerror=()=>{ clearTimeout(t); res(false); }; i.src=url; });
+}
 async function pmSaveUrl(url, btn){
+  url=realImageUrl(url);
   if(btn) btn.classList.add('saving');
   try{
-    const r=await fetch(url,{mode:'cors',referrerPolicy:'no-referrer'}); if(!r.ok) throw new Error('fetch');
-    const blob=await r.blob(); if(!/^image\//.test(blob.type)) throw new Error('type');
-    await pmSave(blob);
-  }catch(e){
-    pmMsg('이 사진은 바로 가져올 수 없어요. 사진을 길게 눌러 복사한 뒤 붙여넣어 주세요.');
+    if(url.startsWith('data:image/') || url.startsWith('blob:')){ await pmSave(await (await fetch(url)).blob()); return; }
+    let blob=null;
+    try{
+      const r=await fetch(url,{mode:'cors',referrerPolicy:'no-referrer'});
+      if(r.ok){ const b=await r.blob(); if(/^image\//.test(b.type)) blob=b; }
+    }catch(e){}
+    if(blob){ await pmSave(blob); return; }
+    // 사이트가 사진 내려받기를 막는 경우: 사진 주소만 저장 (게임 때 인터넷 필요)
+    pmMsg('사진 확인 중…');
+    if(await loadsAsImage(url)){ await pmSave(null, url); return; }
+    pmMsg('이 주소에서 사진을 찾지 못했어요. 사진을 크게 연 다음 길게 눌러 "복사"해 주세요.');
   }finally{ if(btn) btn.classList.remove('saving'); }
 }
 function imageFromTransfer(dt){
@@ -1505,7 +1608,7 @@ function urlFromTransfer(dt){
   if(!dt) return null;
   const html=dt.getData && dt.getData('text/html');
   if(html){ const m=html.match(/<img[^>]+src=["']([^"']+)["']/i); if(m && /^https?:|^data:image/.test(m[1])) return m[1].replace(/&amp;/g,'&'); }
-  const u=(dt.getData && (dt.getData('text/uri-list')||dt.getData('text/plain'))||'').split('\n')[0].trim();
+  const u=(dt.getData && (dt.getData('text/uri-list')||dt.getData('URL')||dt.getData('text/plain'))||'').split('\n').map(x=>x.trim()).find(x=>x && !x.startsWith('#'))||'';
   return /^https?:\/\//.test(u) ? u : null;
 }
 async function pmHandleTransfer(dt){
@@ -1524,8 +1627,36 @@ modalEl.addEventListener('dragleave',e=>{ if(e.target===modalEl||e.target===drop
 modalEl.addEventListener('drop',e=>{ e.preventDefault(); drop.classList.remove('over'); pmHandleTransfer(e.dataTransfer); });
 /* 붙여넣기 */
 const DROP_HTML=drop.innerHTML;
-drop.addEventListener('paste',e=>{ e.preventDefault(); pmHandleTransfer(e.clipboardData); });
-drop.addEventListener('input',()=>{ drop.innerHTML=DROP_HTML; });
+drop.addEventListener('paste',e=>{
+  const dt=e.clipboardData;
+  if(imageFromTransfer(dt) || urlFromTransfer(dt)){ e.preventDefault(); pmHandleTransfer(dt); return; }
+  // 사파리가 사진을 파일로 넘겨주지 않는 경우 → 일단 붙여넣게 두고, 들어온 <img>를 가져와요
+  drop.innerHTML='';
+  setTimeout(scanDrop,60); setTimeout(scanDrop,400);
+});
+drop.addEventListener('input',()=>{ setTimeout(scanDrop,30); });
+let scanning=false;
+async function scanDrop(){
+  if(scanning) return;
+  const img=drop.querySelector('img');
+  if(!img){ if(drop.textContent.trim() && drop.innerHTML!==DROP_HTML){ const t=drop.textContent.trim(); drop.innerHTML=DROP_HTML; if(/^https?:\/\//.test(t)) pmSaveUrl(t); else pmMsg('붙여넣은 내용에 사진이 없어요.'); } else if(!drop.innerHTML.trim()) drop.innerHTML=DROP_HTML; return; }
+  scanning=true;
+  const src=img.getAttribute('src')||'';
+  try{
+    if(/^(https?:|data:image\/|blob:)/.test(src)){ drop.innerHTML=DROP_HTML; await pmSaveUrl(src); }
+    else { // webkit-fake-url 같은 사파리 내부 주소 → 화면에 그려진 사진을 캔버스로 복사
+      if(!img.complete) await new Promise(r=>{ img.onload=r; img.onerror=r; setTimeout(r,3000); });
+      const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+      if(!c.width) throw new Error('empty');
+      c.getContext('2d').drawImage(img,0,0);
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+      drop.innerHTML=DROP_HTML;
+      if(!blob) throw new Error('blob');
+      await pmSave(blob);
+    }
+  }catch(e){ drop.innerHTML=DROP_HTML; pmMsg('붙여넣은 사진을 읽지 못했어요. 위의 📋 붙여넣기 버튼으로 해 보세요.'); }
+  finally{ scanning=false; }
+}
 drop.addEventListener('keydown',e=>{ if(!(e.metaKey||e.ctrlKey)) e.preventDefault(); });
 document.addEventListener('paste',e=>{
   if($('#photoModal').classList.contains('hidden') || e.target===drop || e.target.tagName==='INPUT') return;
@@ -1533,15 +1664,25 @@ document.addEventListener('paste',e=>{
 });
 $('#pmPaste').addEventListener('click', async ()=>{
   if(!pmCur){ pmMsg('먼저 이름을 골라 주세요'); return; }
+  if(!navigator.clipboard || !navigator.clipboard.read){ pmMsg('아래 점선 칸을 길게 눌러 "붙여넣기"를 눌러 주세요.'); drop.focus(); return; }
+  let items;
+  try{ items=await navigator.clipboard.read(); }
+  catch(e){ pmMsg('붙여넣기가 허용되지 않았어요. 버튼을 누른 뒤 뜨는 "붙여넣기"를 눌러 주세요. 안 되면 아래 점선 칸을 길게 눌러 붙여넣기.'); return; }
   try{
-    if(!navigator.clipboard || !navigator.clipboard.read) throw new Error('nosupport');
-    const items=await navigator.clipboard.read();
     for(const it of items){
       const type=it.types.find(t=>t.startsWith('image/'));
       if(type){ await pmSave(await it.getType(type)); return; }
     }
-    pmMsg('복사된 사진이 없어요. 사진을 길게 눌러 "복사"해 주세요.');
-  }catch(e){ pmMsg('아래 점선 칸을 길게 눌러 "붙여넣기"를 눌러 주세요.'); drop.focus(); }
+    for(const it of items){
+      for(const t of ['text/html','text/uri-list','text/plain']){
+        if(!it.types.includes(t)) continue;
+        const txt=await (await it.getType(t)).text();
+        const fake={getData:k=> k===t ? txt : (k==='text/plain'&&t!=='text/html' ? txt : '')};
+        const u=urlFromTransfer(fake); if(u){ await pmSaveUrl(u); return; }
+      }
+    }
+    pmMsg('복사된 사진이 없어요. 사진을 크게 연 다음 길게 눌러 "복사"해 주세요. ("링크 복사" 말고 "복사")');
+  }catch(e){ pmMsg('사진을 읽지 못했어요. 아래 점선 칸을 길게 눌러 붙여넣어 주세요.'); }
 });
 $('#pmGoogle').addEventListener('click',()=>{
   if(!pmCur) return;
@@ -1581,7 +1722,7 @@ $('#pmExport').addEventListener('click',async ()=>{
   if(!photos.length){ alertMsg('저장할 사진이 없어요'); return; }
   alertMsg('백업 파일 만드는 중…');
   const out={app:'speedquiz',v:1,at:new Date().toISOString(),photos:[]};
-  for(const p of photos) out.photos.push({cat:p.cat,name:p.name,data:await blobToDataURL(p.blob)});
+  for(const p of photos) out.photos.push(p.blob ? {cat:p.cat,name:p.name,data:await blobToDataURL(p.blob)} : {cat:p.cat,name:p.name,src:p.src});
   const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
   const d=new Date(), stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
   const a=el('a',{href:URL.createObjectURL(blob),download:`speedquiz-photos-${stamp}.json`});
@@ -1597,12 +1738,15 @@ $('#pmImport').addEventListener('change',async e=>{
     if(!j || j.app!=='speedquiz' || !Array.isArray(j.photos)) throw new Error('format');
     let n=0;
     for(const [i,p] of j.photos.entries()){
-      if(!PHOTO_CATS.some(c=>c.k===p.cat) || typeof p.data!=='string' || !p.data.startsWith('data:image/')) continue;
+      if(!PHOTO_CATS.some(c=>c.k===p.cat)) continue;
+      const hasData = typeof p.data==='string' && p.data.startsWith('data:image/');
+      const hasSrc = typeof p.src==='string' && /^https:\/\//.test(p.src);
+      if(!hasData && !hasSrc) continue;
       const name=nfc(p.name); if(!name) continue;
-      const blob=await (await fetch(p.data)).blob();
       const old=photoFor(p.cat,name);
       const id=old?old.id:('ph'+Date.now()+randInt(1e6)+i);
-      await PhotoDB.put({id, cat:p.cat, name, blob});
+      if(hasData) await PhotoDB.put({id, cat:p.cat, name, blob: await (await fetch(p.data)).blob()});
+      else await PhotoDB.put({id, cat:p.cat, name, src:p.src});
       if(!old) photos.push({id,cat:p.cat,name});
       n++;
     }
