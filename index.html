@@ -88,6 +88,13 @@ input:focus,select:focus{border-color:var(--accent)}
 .word{font-family:'Black Han Sans',sans-serif;font-weight:400;text-align:center;line-height:1.15;word-break:keep-all;overflow-wrap:anywhere;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
 .stage-wrap{position:absolute;inset:10px 2vw;display:flex;align-items:center;justify-content:center}
+.h-ctrl{display:flex;justify-content:center;gap:14px;padding-top:8px}
+.h-ctrl button{min-width:150px;padding:12px 22px;font-size:20px;border-radius:14px;font-family:'Black Han Sans',sans-serif;font-weight:400;opacity:.88}
+.h-ctrl .btn-ok{background:var(--ok);color:#03250f}
+.h-ctrl .btn-pass{background:var(--pass);color:#2c1500}
+.h-ctrl button:disabled{opacity:.25}
+.h-exit{padding:8px 12px;font-size:14px}
+.h-exit.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
 .flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:30}
 .flash.ok{background:radial-gradient(circle,rgba(47,210,127,.0),rgba(47,210,127,.45));animation:fl .45s}
 .flash.pass{background:radial-gradient(circle,rgba(255,159,67,.0),rgba(255,159,67,.4));animation:fl .45s}
@@ -141,8 +148,8 @@ input:focus,select:focus{border-color:var(--accent)}
 .ph button{position:absolute;top:6px;right:6px;width:28px;height:28px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);font-size:14px}
 .toggle{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
 .toggle input{width:22px;height:22px}
-.tabs2{display:flex;gap:8px;margin-top:16px}
-.tabs2 button{flex:1;padding:10px}
+.tabs2{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.tabs2 button{flex:1;padding:10px 8px;font-size:14px;white-space:nowrap;min-width:110px}
 .tabs2 button.on{background:var(--accent);color:#1d1600}
 
 /* ===== remote ===== */
@@ -191,6 +198,7 @@ input:focus,select:focus{border-color:var(--accent)}
     <span class="chip" id="hAwake"><span class="dot" id="hAwakeDot"></span><span id="hAwakeTxt">화면 켜짐 확인 중</span></span>
     <div class="spacer"></div>
     <button class="ghost" id="hFull" style="padding:8px 12px">⛶ 전체화면</button>
+    <button class="ghost h-exit hidden" id="hExit">나가기</button>
   </div>
 
   <!-- lobby -->
@@ -207,7 +215,7 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="durs" id="hDurs"></div>
       <button class="primary big-start" id="hStart">게임 시작</button>
       <div style="display:flex;gap:10px;margin-top:12px">
-        <button class="ghost" id="hPhotos" style="flex:1">📷 인물 사진 관리</button>
+        <button class="ghost" id="hPhotos" style="flex:1">📷 사진 관리 (인물 · 영화)</button>
       </div>
       <p class="muted" style="font-size:13px;margin:12px 0 0;text-align:center">리모컨에서도 카테고리·시간을 고르고 시작할 수 있어요</p>
     </div>
@@ -223,6 +231,10 @@ input:focus,select:focus{border-color:var(--accent)}
     </div>
     <div class="bar"><i id="hBar"></i></div>
     <div class="stage" id="hStage"></div>
+    <div class="h-ctrl">
+      <button class="btn-ok" id="hOk">정답</button>
+      <button class="btn-pass" id="hPass">패스</button>
+    </div>
   </div>
 
   <!-- end -->
@@ -258,11 +270,11 @@ input:focus,select:focus{border-color:var(--accent)}
 <div class="overlay hidden" id="photoModal">
   <div class="card modal">
     <div style="display:flex;align-items:center;gap:10px">
-      <h3 style="flex:1;margin:0">📷 인물 사진 관리</h3>
+      <h3 style="flex:1;margin:0">📷 사진 관리 · 인물 · 영화</h3>
       <button class="ghost" id="pmClose" style="padding:8px 14px">닫기</button>
     </div>
-    <p class="muted" style="margin:6px 0 0;font-size:14px;line-height:1.6">사진을 올린 인물은 게임에서 <b>사진만</b> 보여요. 사진은 이 아이패드에만 저장돼요.</p>
-    <div class="tabs2"><button data-c="kcel" class="on">국내 연예인 <span id="pmCntK"></span></button><button data-c="fcel">해외 연예인 <span id="pmCntF"></span></button></div>
+    <p class="muted" style="margin:6px 0 0;font-size:14px;line-height:1.6">사진을 올린 문제는 게임에서 <b>사진만</b> 보여요 (영화는 포스터나 장면 사진). 사진은 이 아이패드에만 저장돼요.</p>
+    <div class="tabs2" id="pmTabs"></div>
 
     <div class="pm-sec">
       <h4>① 이름 고르기 <span class="muted" id="pmNamesInfo"></span></h4>
@@ -290,7 +302,7 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="pm-sec">
       <h4>올린 사진</h4>
       <div class="photos" id="pmList" style="margin-top:0"></div>
-      <label class="toggle"><input type="checkbox" id="pmOnly"> 인물 카테고리에서 <b>사진 있는 인물만</b> 내기</label>
+      <label class="toggle"><input type="checkbox" id="pmOnly"> 사진 카테고리(인물·영화)에서 <b>사진 있는 문제만</b> 내기</label>
     </div>
 
     <div class="pm-sec">
@@ -300,7 +312,7 @@ input:focus,select:focus{border-color:var(--accent)}
         <button id="pmImportBtn">📂 백업 불러오기</button>
         <button id="pmBulkBtn">🗂 여러 장 한꺼번에 올리기</button>
       </div>
-      <div class="tip">• <b>여러 장 한꺼번에</b>: 파일 이름이 정답이 돼요 (예: <b>아이유.jpg</b>). 지금 선택한 탭(국내/해외)에 저장돼요.<br>
+      <div class="tip">• <b>여러 장 한꺼번에</b>: 파일 이름이 정답이 돼요 (예: <b>아이유.jpg</b>). 지금 선택한 탭에 저장돼요.<br>
       • 아이패드 사파리는 오래 안 쓴 사이트의 저장 데이터를 지울 수 있어요. 사파리 공유 버튼 → <b>홈 화면에 추가</b>로 설치하고, 사진을 모은 뒤에는 <b>백업 파일로 저장</b>해 두세요.</div>
     </div>
     <input id="pmFile" type="file" accept="image/*" class="hidden">
@@ -374,10 +386,11 @@ const CATS = [
   {k:'animal', n:'동물', e:'🐯'},
   {k:'food',   n:'음식', e:'🍜'},
   {k:'prov',   n:'속담', e:'📜'},
-  {k:'kmov',   n:'국내영화', e:'🎬'},
-  {k:'fmov',   n:'해외영화', e:'🍿'},
-  {k:'kcel',   n:'국내 연예인', e:'⭐', person:true},
-  {k:'fcel',   n:'해외 연예인', e:'🌟', person:true},
+  {k:'kmov',   n:'국내영화', e:'🎬', photo:true, movie:true},
+  {k:'fmov',   n:'해외영화', e:'🍿', photo:true, movie:true},
+  {k:'kcel',   n:'국내 연예인', e:'⭐', photo:true},
+  {k:'fcel',   n:'해외 연예인', e:'🌟', photo:true},
+  {k:'kfam',   n:'국내 유명인', e:'🏛️', photo:true},
   {k:'all',    n:'전체 섞기', e:'🎲'},
 ];
 const DURS = [60,100,120,180];
@@ -696,6 +709,106 @@ E.T.
 007
 빅 히어로
 라푼젤`),
+kfam: W(`이재명
+윤석열
+문재인
+박근혜
+이명박
+노무현
+김대중
+김영삼
+박정희
+한동훈
+김문수
+이준석
+조국
+홍준표
+오세훈
+안철수
+정청래
+추미애
+나경원
+이낙연
+이건희
+이재용
+이부진
+정주영
+정의선
+최태원
+구광모
+신동빈
+김승연
+서정진
+김범수
+이해진
+방시혁
+박현주
+김택진
+이강인
+김민재
+황희찬
+차범근
+안정환
+박찬호
+이승엽
+이대호
+추신수
+이정후
+김하성
+안세영
+김연경
+박태환
+황선우
+박세리
+우상혁
+이상화
+최민정
+장미란
+서장훈
+페이커
+허재
+최경주
+이경규
+김구라
+이수근
+탁재훈
+이영자
+김숙
+송은이
+장도연
+양세형
+조세호
+정형돈
+노홍철
+홍진경
+김성주
+김병만
+데프콘
+침착맨
+쯔양
+김신영
+홍석천
+이문세
+김준호
+유세윤
+봉준호
+박찬욱
+한강
+조수미
+정명훈
+조성진
+임윤찬
+이국종
+오은영
+강형욱
+설민석
+유홍준
+안성재
+최현석
+이연복
+에드워드 리
+반기문
+손석희`),
 kcel: W(`유재석
 강호동
 신동엽
@@ -809,6 +922,7 @@ fcel: W(`톰 크루즈
 오타니 쇼헤이`),
 };
 const catOf = k => CATS.find(c=>c.k===k) || CATS[0];
+const PHOTO_CATS = CATS.filter(c=>c.photo);
 
 /* =====================================================================
    공통 유틸
@@ -1002,7 +1116,7 @@ function buildDeck(cat){
   let items=[];
   for(const k of keys){
     const c=catOf(k);
-    if(c.person){
+    if(c.photo){
       const ups=photos.filter(p=>p.cat===k).map(p=>p.name);
       const names = onlyPhotos() && ups.length ? [...new Set(ups)] : [...new Set([...DATA[k], ...ups])];
       items.push(...names.map(w=>({w,c:k})));
@@ -1098,6 +1212,7 @@ function hostCommand(d){
     case 'ok': hostAnswer(true, d.id); break;
     case 'pass': hostAnswer(false, d.id); break;
     case 'stop': if(G.ph==='play' || G.ph==='count') hostFinish(); break;
+    case 'quit': G=hostNewState(G); break;
     case 'hello': break;
     default: return;
   }
@@ -1142,7 +1257,7 @@ function hostSnapshot(){
   const it=curItem();
   const now=Date.now();
   return {t:'s', ph:G.ph, cat:G.cat, dur:G.dur, score:G.score,
-    cur: (G.ph==='play'&&it) ? {w:it.w, c:it.c, ph: catOf(it.c).person && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
+    cur: (G.ph==='play'&&it) ? {w:it.w, c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
     rem: G.ph==='play' ? Math.max(0,G.endAt-now) : 0,
     cnt: G.ph==='count' ? Math.max(0,G.cntAt-now) : 0,
     res: G.ph==='end' ? G.res : null, n:[...conns].filter(c=>c.open).length};
@@ -1172,6 +1287,9 @@ function hostRender(force){
   $('#hPlay').classList.toggle('hidden', !(G.ph==='count'||G.ph==='play'));
   $('#hEnd').classList.toggle('hidden', G.ph!=='end');
   $('#hCodeChip').classList.toggle('hidden', G.ph==='lobby');
+  $('#hExit').classList.toggle('hidden', G.ph==='lobby');
+  const canAns = G.ph==='play';
+  $('#hOk').disabled=!canAns; $('#hPass').disabled=!canAns;
 
   if(G.ph==='lobby'){
     renderCatGrid($('#hCats'), G.cat, k=>hostCommand({t:'cat',v:k}));
@@ -1201,7 +1319,7 @@ function hostRender(force){
         renderedKey=key; stage.textContent='';
         if(it){
           const ic=catOf(it.c);
-          const ph = ic.person ? photoFor(it.c,it.w) : null;
+          const ph = ic.photo ? photoFor(it.c,it.w) : null;
           const wrap=el('div',{class:'stage-wrap'});
           if(ph) wrap.append(el('img',{class:'photo',src:ph.url,alt:''}));
           else { const w=el('div',{class:'word',text:it.w}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
@@ -1265,13 +1383,13 @@ function pmOpen(){
   pmRender();
 }
 function pmRender(){
-  $('#pmCntK').textContent=`(${photos.filter(p=>p.cat==='kcel').length})`;
-  $('#pmCntF').textContent=`(${photos.filter(p=>p.cat==='fcel').length})`;
-  document.querySelectorAll('.tabs2 button').forEach(b=>b.classList.toggle('on',b.dataset.c===pmTab));
+  const tb=$('#pmTabs'); tb.textContent='';
+  for(const c of PHOTO_CATS) tb.append(el('button',{class:c.k===pmTab?'on':'',text:`${c.e} ${c.n} (${photos.filter(p=>p.cat===c.k).length})`,
+    onclick:()=>{ pmTab=c.k; pmCur=''; sugToken++; pmRender(); }}));
   // 이름 목록: 사진 없는 이름 먼저
   const names=pmNameList(pmTab);
   const missing=names.filter(n=>!photoFor(pmTab,n)), done=names.filter(n=>photoFor(pmTab,n));
-  $('#pmNamesInfo').textContent=`사진 필요 ${missing.length}명 · 완료 ${done.length}명`;
+  $('#pmNamesInfo').textContent=`사진 필요 ${missing.length}개 · 완료 ${done.length}개`;
   const nb=$('#pmNames'); nb.textContent='';
   for(const n of [...missing,...done]){
     nb.append(el('button',{class:'nm-chip'+(photoFor(pmTab,n)?' done':'')+(n===pmCur?' sel':''),text:(photoFor(pmTab,n)?'✓ ':'')+n,
@@ -1312,8 +1430,8 @@ async function wikiJSON(params){
   const u=WIKI+'?'+new URLSearchParams(Object.assign({format:'json',formatversion:'2',origin:'*'},params));
   const r=await fetch(u); if(!r.ok) throw new Error('wiki '+r.status); return r.json();
 }
-async function wikiImages(q){
-  const s=await wikiJSON({action:'query',list:'search',srsearch:q,srlimit:'3',srnamespace:'0'});
+async function wikiImages(q, movie){
+  const s=await wikiJSON({action:'query',list:'search',srsearch: movie ? q+' 영화' : q,srlimit:'3',srnamespace:'0'});
   const titles=((s.query&&s.query.search)||[]).map(x=>x.title);
   if(!titles.length) return [];
   const out=[], seen=new Set();
@@ -1326,7 +1444,8 @@ async function wikiImages(q){
   for(const t of titles){ const p=pages.find(x=>x.title===t); if(p&&p.thumbnail) add(p.thumbnail.source,t); }
   for(const p of ((gi.query&&gi.query.pages)||[])){
     const ii=p.imageinfo&&p.imageinfo[0]; if(!ii||ii.mime!=='image/jpeg') continue;
-    if(/logo|로고|flag|국기|signature|서명|icon|map|지도|poster|포스터/i.test(p.title)) continue;
+    if(/logo|로고|flag|국기|signature|서명|icon|map|지도/i.test(p.title)) continue;
+    if(!movie && /poster|포스터/i.test(p.title)) continue;
     if(ii.width && ii.width<250) continue;
     add(ii.thumburl||ii.url, titles[0]);
   }
@@ -1336,7 +1455,7 @@ async function pmSuggest(name){
   const token=++sugToken, box=$('#pmSug');
   box.textContent=''; box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'위키백과에서 사진 찾는 중…'}));
   let list=[];
-  try{ list=await wikiImages(name); }catch(e){ list=null; }
+  try{ list=await wikiImages(name, !!catOf(pmTab).movie); }catch(e){ list=null; }
   if(token!==sugToken) return;
   box.textContent='';
   if(list===null){ box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'위키백과에 연결하지 못했어요. 아래 구글 검색이나 붙여넣기를 써 주세요.'})); return; }
@@ -1361,7 +1480,7 @@ async function pmSave(blobOrFile){
     await PhotoDB.put({id: old?old.id:('ph'+Date.now()+randInt(1e6)), cat, name, blob});
     await loadPhotos();
     pmBusy=false;
-    if(pmFromList){ pmNext(); pmMsg(`✓ ${name} 저장! 다음 사람이에요`); }
+    if(pmFromList){ pmNext(); pmMsg(`✓ ${name} 저장! 다음으로 넘어가요`); }
     else { pmRender(); pmMsg(`✓ ${name} 저장했어요`); }
     return true;
   }catch(e){ pmBusy=false; pmMsg('사진을 저장하지 못했어요. 다른 사진으로 해 보세요.'); return false; }
@@ -1426,7 +1545,7 @@ $('#pmPaste').addEventListener('click', async ()=>{
 });
 $('#pmGoogle').addEventListener('click',()=>{
   if(!pmCur) return;
-  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(pmCur),'_blank');
+  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(pmCur+(catOf(pmTab).movie?' 영화 포스터':'')),'_blank');
   pmMsg('사진을 길게 눌러 복사 → 여기서 붙여넣기 (화면 분할이면 끌어다 놓기)');
 });
 $('#pmFileBtn').addEventListener('click',()=>$('#pmFile').click());
@@ -1478,7 +1597,7 @@ $('#pmImport').addEventListener('change',async e=>{
     if(!j || j.app!=='speedquiz' || !Array.isArray(j.photos)) throw new Error('format');
     let n=0;
     for(const [i,p] of j.photos.entries()){
-      if(!['kcel','fcel'].includes(p.cat) || typeof p.data!=='string' || !p.data.startsWith('data:image/')) continue;
+      if(!PHOTO_CATS.some(c=>c.k===p.cat) || typeof p.data!=='string' || !p.data.startsWith('data:image/')) continue;
       const name=nfc(p.name); if(!name) continue;
       const blob=await (await fetch(p.data)).blob();
       const old=photoFor(p.cat,name);
@@ -1492,11 +1611,37 @@ $('#pmImport').addEventListener('change',async e=>{
 });
 
 $('#pmOnly').addEventListener('change',e=>store.set('sq.onlyPhotos',e.target.checked?'1':'0'));
-document.querySelectorAll('.tabs2 button').forEach(b=>b.addEventListener('click',()=>{ pmTab=b.dataset.c; pmCur=''; sugToken++; pmRender(); }));
 $('#pmClose').addEventListener('click',()=>{ $('#photoModal').classList.add('hidden'); sugToken++; });
 $('#hPhotos').addEventListener('click',pmOpen);
 $('#hStart').addEventListener('click',()=>{ audioUnlock(); hostCommand({t:'start'}); });
 $('#hAgain').addEventListener('click',()=>hostCommand({t:'again'}));
+let hLastPress=0;
+function hostPress(kind){
+  const now=Date.now(); if(now-hLastPress<300) return; hLastPress=now;
+  if(!G || G.ph!=='play') return;
+  audioUnlock();
+  hostCommand({t:kind, id:'h'+G.i+':'+G.res.length});
+}
+$('#hOk').addEventListener('click',()=>hostPress('ok'));
+$('#hPass').addEventListener('click',()=>hostPress('pass'));
+/* 키보드가 연결된 경우: Enter = 정답, 스페이스/→ = 패스 */
+document.addEventListener('keydown',e=>{
+  if(!isHostMode || !G || G.ph!=='play' || !$('#photoModal').classList.contains('hidden')) return;
+  if(e.key==='Enter'){ e.preventDefault(); hostPress('ok'); }
+  else if(e.key===' '||e.key==='ArrowRight'){ e.preventDefault(); hostPress('pass'); }
+});
+let exitArm=0, exitTimer=null;
+$('#hExit').addEventListener('click',()=>{
+  const b=$('#hExit');
+  const needConfirm = G && (G.ph==='play'||G.ph==='count');
+  if(needConfirm && Date.now()-exitArm>3000){
+    exitArm=Date.now(); b.textContent='한 번 더 누르면 나가요'; b.classList.add('armed');
+    clearTimeout(exitTimer); exitTimer=setTimeout(()=>{ b.textContent='나가기'; b.classList.remove('armed'); },3000);
+    return;
+  }
+  exitArm=0; clearTimeout(exitTimer); b.textContent='나가기'; b.classList.remove('armed');
+  hostCommand({t:'quit'});
+});
 $('#hToLobby').addEventListener('click',()=>hostCommand({t:'lobby'}));
 $('#hFull').addEventListener('click',()=>{
   const d=document.documentElement;
