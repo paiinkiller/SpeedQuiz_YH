@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0d1021">
 <title>스피드 퀴즈</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700&family=Black+Han+Sans&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
@@ -88,6 +88,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .word{font-family:'Black Han Sans',sans-serif;font-weight:400;text-align:center;line-height:1.15;word-break:keep-all;overflow-wrap:anywhere;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
 .stage-wrap{position:absolute;inset:10px 2vw;display:flex;align-items:center;justify-content:center}
+.word.hanja{font-family:'Noto Serif KR','Apple SD Gothic Neo',serif;font-weight:700}
 .h-ctrl{display:flex;justify-content:center;gap:14px;padding-top:8px}
 .h-ctrl button{min-width:150px;padding:12px 22px;font-size:20px;border-radius:14px;font-family:'Black Han Sans',sans-serif;font-weight:400;opacity:.88}
 .h-ctrl .btn-ok{background:var(--ok);color:#03250f}
@@ -388,6 +389,8 @@ const CATS = [
   {k:'animal', n:'동물', e:'🐯'},
   {k:'food',   n:'음식', e:'🍜'},
   {k:'prov',   n:'속담', e:'📜'},
+  {k:'idiom',  n:'사자성어', e:'🧩'},
+  {k:'hanja',  n:'한자', e:'📖'},
   {k:'kmov',   n:'국내영화', e:'🎬', photo:true, movie:true},
   {k:'fmov',   n:'해외영화', e:'🍿', photo:true, movie:true},
   {k:'kcel',   n:'국내 연예인', e:'⭐', photo:true},
@@ -472,7 +475,132 @@ animal: W(`강아지
 햄스터
 청설모
 도마뱀
-해마`),
+해마
+표범
+재규어
+퓨마
+스라소니
+반달가슴곰
+불곰
+레서판다
+오랑우탄
+침팬지
+개코원숭이
+긴팔원숭이
+여우원숭이
+들소
+물소
+야크
+순록
+고라니
+노루
+산양
+가젤
+누
+기니피그
+친칠라
+페럿
+날다람쥐
+생쥐
+비버
+오소리
+족제비
+스컹크
+아르마딜로
+개미핥기
+오리너구리
+웜뱃
+당나귀
+조랑말
+물범
+바다사자
+바다코끼리
+해달
+범고래
+향유고래
+혹등고래
+듀공
+가오리
+고등어
+참치
+연어
+잉어
+붕어
+금붕어
+메기
+장어
+복어
+광어
+낙지
+주꾸미
+새우
+랍스터
+소라게
+성게
+해삼
+전갈
+거미
+지네
+지렁이
+모기
+파리
+바퀴벌레
+매미
+귀뚜라미
+반딧불이
+사마귀
+장수풍뎅이
+사슴벌레
+소금쟁이
+두꺼비
+도롱뇽
+올챙이
+코브라
+아나콘다
+이구아나
+코모도왕도마뱀
+자라
+바다거북
+갈매기
+펠리컨
+까마귀
+참새
+제비
+딱따구리
+올빼미
+매
+두루미
+황새
+왜가리
+에뮤
+칠면조
+거위
+꿩
+카나리아
+벌새
+큰부리새
+원앙
+진돗개
+치와와
+푸들
+불독
+시베리안 허스키
+골든 리트리버
+웰시코기
+코요테
+자칼
+사막여우
+북극여우
+쿼카
+카피바라
+맥
+오카피
+몽구스
+날치
+말미잘
+투구게
+흰수염고래
+송어`),
 food: W(`김치찌개
 된장찌개
 불고기
@@ -542,7 +670,137 @@ food: W(`김치찌개
 탕후루
 떡갈비
 제육볶음
-김치볶음밥`),
+김치볶음밥
+갈비찜
+육개장
+설렁탕
+곰탕
+해장국
+순두부찌개
+청국장
+김치찜
+고등어구이
+갈치조림
+물회
+간장게장
+양념게장
+낙지볶음
+오징어볶음
+아귀찜
+빈대떡
+동그랑땡
+떡꼬치
+라볶이
+쫄면
+비빔국수
+잔치국수
+막국수
+밀면
+주먹밥
+유부초밥
+회덮밥
+장어덮밥
+소바
+오코노미야키
+타코야키
+샤부샤부
+양꼬치
+꿔바로우
+깐풍기
+유린기
+마파두부
+팔보채
+양장피
+고추잡채
+동파육
+베이징덕
+딤섬
+샤오롱바오
+팟타이
+똠얌꿍
+분짜
+나시고렝
+탄두리치킨
+케밥
+부리토
+나초
+파에야
+리조또
+라자냐
+감바스
+바게트
+크루아상
+베이글
+프레첼
+마들렌
+에그타르트
+티라미수
+팬케이크
+프렌치토스트
+츄러스
+푸딩
+초콜릿
+쿠키
+브라우니
+치즈케이크
+롤케이크
+카스텔라
+단팥빵
+소보로빵
+크림빵
+식빵
+꽈배기
+찹쌀떡
+경단
+시루떡
+가래떡
+한과
+뻥튀기
+달고나
+수박화채
+미숫가루
+밀크티
+버블티
+핫초코
+레모네이드
+스무디
+요거트
+소시지
+깍두기
+총각김치
+백김치
+동치미
+멸치볶음
+계란찜
+양념치킨
+닭강정
+닭꼬치
+수육
+순대국
+추어탕
+매운탕
+꽃게탕
+조개구이
+장어구이
+꼬막비빔밥
+쌈밥
+보리밥
+호박죽
+팥죽
+군밤
+옥수수
+감자전
+부추전
+육전
+김말이
+고로케
+마라샹궈
+우육면
+탄탄면
+짜장밥
+볶음우동
+함박스테이크
+수정과`),
 prov: W(`가는 말이 고와야 오는 말이 곱다
 낮말은 새가 듣고 밤말은 쥐가 듣는다
 원숭이도 나무에서 떨어진다
@@ -998,6 +1256,406 @@ E.T.
 101마리 달마시안
 피노키오
 이터널 선샤인`),
+idiom: W(`각골난망
+감언이설
+감지덕지
+갑론을박
+개과천선
+거두절미
+격세지감
+견물생심
+결자해지
+결초보은
+경거망동
+고진감래
+과유불급
+괄목상대
+교언영색
+구사일생
+군계일학
+권선징악
+금상첨화
+금시초문
+기고만장
+기사회생
+낙화유수
+난공불락
+내우외환
+노심초사
+다다익선
+단도직입
+대기만성
+대동소이
+독불장군
+동고동락
+동문서답
+동병상련
+동상이몽
+등하불명
+마이동풍
+막상막하
+만수무강
+맹모삼천
+명불허전
+목불식정
+무병장수
+무용지물
+문전성시
+미풍양속
+박장대소
+반신반의
+배은망덕
+백골난망
+백년해로
+백발백중
+백전백승
+부전자전
+분골쇄신
+사필귀정
+사면초가
+산전수전
+살신성인
+삼고초려
+새옹지마
+선견지명
+설상가상
+소탐대실
+속수무책
+수구초심
+순망치한
+시시비비
+시종일관
+십시일반
+아전인수
+안하무인
+애지중지
+약육강식
+어부지리
+언중유골
+역지사지
+오리무중
+오매불망
+오비이락
+온고지신
+와신상담
+외유내강
+용두사미
+우공이산
+우유부단
+유비무환
+유유상종
+이심전심
+인과응보
+일거양득
+일석이조
+일취월장
+일편단심
+일장춘몽
+임기응변
+자업자득
+자포자기
+자화자찬
+작심삼일
+적반하장
+전화위복
+조삼모사
+주객전도
+주마간산
+죽마고우
+중구난방
+지성감천
+진퇴양난
+천고마비
+천생연분
+천신만고
+천재지변
+청출어람
+초지일관
+측은지심
+칠전팔기
+타산지석
+탁상공론
+토사구팽
+파죽지세
+팔방미인
+표리부동
+풍전등화
+학수고대
+함흥차사
+허심탄회
+호가호위
+호연지기
+화룡점정
+환골탈태
+후안무치
+희로애락
+각주구검
+견원지간
+경국지색
+고립무원
+고육지책
+공명정대
+공평무사
+구밀복검
+금의환향
+기상천외
+낭중지추
+노발대발
+다재다능
+대의명분
+동분서주
+두문불출
+득의양양
+막역지우
+망연자실
+명실상부
+무위도식
+발본색원
+방방곡곡
+백척간두
+부화뇌동
+비몽사몽
+빙산일각
+사분오열
+사상누각
+상전벽해
+수수방관
+승승장구
+시기상조
+신출귀몰
+심사숙고
+아비규환
+애걸복걸
+어불성설
+언행일치
+엄동설한
+오합지졸
+요지부동
+우왕좌왕
+위풍당당
+유명무실
+이구동성
+인산인해
+일망타진
+일사천리
+일촉즉발
+자초지종
+전광석화
+절체절명
+조강지처
+지록위마
+천편일률
+청천벽력
+촌철살인
+침소봉대
+태연자약
+파안대소
+포복절도
+허장성세
+혈혈단신
+호시탐탐
+혼비백산
+홍익인간`),
+hanja: W(`天|하늘 천
+地|따 지
+玄|검을 현
+黃|누를 황
+宇|집 우
+宙|집 주
+洪|넓을 홍
+荒|거칠 황
+日|날 일
+月|달 월
+盈|찰 영
+昃|기울 측
+辰|별 진
+宿|잘 숙
+列|벌릴 렬
+張|베풀 장
+寒|찰 한
+來|올 래
+暑|더울 서
+往|갈 왕
+秋|가을 추
+收|거둘 수
+冬|겨울 동
+藏|감출 장
+閏|윤달 윤
+餘|남을 여
+成|이룰 성
+歲|해 세
+律|법칙 률
+呂|음률 려
+調|고를 조
+陽|볕 양
+雲|구름 운
+騰|오를 등
+致|이를 치
+雨|비 우
+露|이슬 로
+結|맺을 결
+爲|할 위
+霜|서리 상
+金|쇠 금
+生|날 생
+麗|고울 려
+水|물 수
+玉|구슬 옥
+出|날 출
+崑|뫼 곤
+岡|뫼 강
+劍|칼 검
+號|이름 호
+巨|클 거
+闕|대궐 궐
+珠|구슬 주
+稱|일컬을 칭
+夜|밤 야
+光|빛 광
+果|실과 과
+珍|보배 진
+李|오얏 리
+柰|벚 내
+菜|나물 채
+重|무거울 중
+芥|겨자 개
+薑|생강 강
+海|바다 해
+鹹|짤 함
+河|물 하
+淡|맑을 담
+鱗|비늘 린
+潛|잠길 잠
+羽|깃 우
+翔|날 상
+龍|용 룡
+師|스승 사
+火|불 화
+帝|임금 제
+鳥|새 조
+官|벼슬 관
+人|사람 인
+皇|임금 황
+始|비로소 시
+制|지을 제
+文|글월 문
+字|글자 자
+乃|이에 내
+服|옷 복
+衣|옷 의
+裳|치마 상
+推|밀 추
+位|자리 위
+讓|사양할 양
+國|나라 국
+有|있을 유
+虞|나라 우
+陶|질그릇 도
+唐|나라 당
+弔|조상할 조
+民|백성 민
+伐|칠 벌
+罪|허물 죄
+周|두루 주
+發|필 발
+殷|나라 은
+湯|끓을 탕
+坐|앉을 좌
+朝|아침 조
+問|물을 문
+道|길 도
+垂|드리울 수
+拱|꽂을 공
+平|평평할 평
+章|글 장
+愛|사랑 애
+育|기를 육
+黎|검을 려
+首|머리 수
+臣|신하 신
+伏|엎드릴 복
+戎|오랑캐 융
+羌|오랑캐 강
+遐|멀 하
+邇|가까울 이
+壹|한 일
+體|몸 체
+率|거느릴 솔
+賓|손 빈
+歸|돌아갈 귀
+王|임금 왕
+鳴|울 명
+鳳|새 봉
+在|있을 재
+樹|나무 수
+白|흰 백
+駒|망아지 구
+食|먹을 식
+場|마당 장
+化|될 화
+被|입을 피
+草|풀 초
+木|나무 목
+賴|힘입을 뢰
+及|미칠 급
+萬|일만 만
+方|모 방
+蓋|덮을 개
+此|이 차
+身|몸 신
+髮|터럭 발
+四|넉 사
+大|큰 대
+五|다섯 오
+常|떳떳할 상
+恭|공손할 공
+惟|생각할 유
+鞠|기를 국
+養|기를 양
+豈|어찌 기
+敢|감히 감
+毁|헐 훼
+傷|상할 상
+女|계집 녀
+慕|사모할 모
+貞|곧을 정
+烈|매울 렬
+男|사내 남
+效|본받을 효
+才|재주 재
+良|어질 량
+知|알 지
+過|지날 과
+必|반드시 필
+改|고칠 개
+得|얻을 득
+能|능할 능
+莫|말 막
+忘|잊을 망
+罔|없을 망
+談|말씀 담
+彼|저 피
+短|짧을 단
+靡|아닐 미
+恃|믿을 시
+己|몸 기
+長|긴 장
+信|믿을 신
+使|하여금 사
+可|옳을 가
+覆|다시 복
+器|그릇 기
+欲|하고자 할 욕
+難|어려울 난
+量|헤아릴 량
+墨|먹 묵
+悲|슬플 비
+絲|실 사
+染|물들 염
+詩|시 시
+讚|기릴 찬
+羔|염소 고
+羊|양 양`),
 kfam: W(`이재명
 윤석열
 문재인
@@ -1689,18 +2347,44 @@ function hostNewState(prev){
     deck:[], i:0, score:0, res:[], endAt:0, cntAt:0, startedAt:0};
 }
 function onlyPhotos(){ return store.get('sq.onlyPhotos')==='1'; }
+/* 문제 하나: w = 화면에 보이는 것, a = 정답 */
+function makeItem(k, raw){
+  if(k==='hanja'){ const [q,ans]=raw.split('|'); return {w:q, a:ans||q, c:k}; }
+  if(k==='idiom') return {w:raw.slice(0,2)+'○○', a:raw, c:k};
+  return {w:raw, a:raw, c:k};
+}
+const ansOf = it => it.a || it.w;
+/* 최근에 나온 문제 기록 (판이 바뀌어도 같은 문제가 또 나오지 않게) */
+function loadSeen(){ try{ return JSON.parse(store.get('sq.seen')||'{}')||{}; }catch(e){ return {}; } }
+function saveSeen(o){ store.set('sq.seen', JSON.stringify(o)); }
+function rememberSeen(res){
+  const seen=loadSeen();
+  for(const r of res){
+    if(!r.c || !r.k) continue;
+    const arr=seen[r.c]||(seen[r.c]=[]);
+    if(!arr.includes(r.k)) arr.push(r.k);
+    if(arr.length>400) arr.splice(0,arr.length-400);
+  }
+  saveSeen(seen);
+}
 function buildDeck(cat){
   const keys = cat==='all' ? CATS.filter(c=>c.k!=='all').map(c=>c.k) : [cat];
-  let items=[];
+  const seen=loadSeen(); let fresh=[], old=[], changed=false;
   for(const k of keys){
-    const c=catOf(k);
+    const c=catOf(k); let items;
     if(c.photo){
       const ups=photos.filter(p=>p.cat===k).map(p=>p.name);
       const names = onlyPhotos() && ups.length ? [...new Set(ups)] : [...new Set([...DATA[k], ...ups])];
-      items.push(...names.map(w=>({w,c:k})));
-    } else items.push(...DATA[k].map(w=>({w,c:k})));
+      items=names.map(w=>makeItem(k,w));
+    } else items=DATA[k].map(w=>makeItem(k,w));
+    const used=new Set(seen[k]||[]);
+    let f=items.filter(it=>!used.has(ansOf(it)));
+    if(f.length < Math.max(15, Math.ceil(items.length*0.2))){ seen[k]=[]; f=items; changed=true; }   // 거의 다 나왔으면 처음부터
+    const fs=new Set(f);
+    fresh.push(...f); old.push(...items.filter(it=>!fs.has(it)));
   }
-  return shuffle(items);
+  if(changed) saveSeen(seen);
+  return shuffle(fresh).concat(shuffle(old));
 }
 function curItem(){ return G && G.deck.length ? G.deck[G.i % G.deck.length] : null; }
 
@@ -1790,7 +2474,7 @@ function hostCommand(d){
     case 'ok': hostAnswer(true, d.id); break;
     case 'pass': hostAnswer(false, d.id); break;
     case 'stop': if(G.ph==='play' || G.ph==='count') hostFinish(); break;
-    case 'quit': G=hostNewState(G); break;
+    case 'quit': if(G.res && G.res.length) rememberSeen(G.res); G=hostNewState(G); break;
     case 'hello': break;
     default: return;
   }
@@ -1802,7 +2486,7 @@ function hostAnswer(ok, id){
   if(id && id===lastAnswerId) return;           // 중복 입력 방지
   lastAnswerId=id;
   const it=curItem(); if(!it) return;
-  G.res.push({w:it.w, ok:ok?1:0});
+  G.res.push({w: it.c==='hanja' ? `${it.w} ${ansOf(it)}` : ansOf(it), ok:ok?1:0, c:it.c, k:ansOf(it)});
   if(ok){ G.score++; SFX.ok(); flash('ok'); } else { SFX.pass(); flash('pass'); }
   G.i++;
   if(G.i>=G.deck.length){ G.deck=shuffle(G.deck.slice()); G.i=0; }
@@ -1814,6 +2498,7 @@ function hostStart(){
 }
 function hostFinish(){
   G.ph='end'; G.endAt=Date.now(); SFX.end();
+  rememberSeen(G.res);
 }
 function hostSave(){ store.sset('sq.G', JSON.stringify(G)); }
 
@@ -1835,7 +2520,7 @@ function hostSnapshot(){
   const it=curItem();
   const now=Date.now();
   return {t:'s', ph:G.ph, cat:G.cat, dur:G.dur, score:G.score,
-    cur: (G.ph==='play'&&it) ? {w:it.w, c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
+    cur: (G.ph==='play'&&it) ? {w:it.w, a:ansOf(it), c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
     rem: G.ph==='play' ? Math.max(0,G.endAt-now) : 0,
     cnt: G.ph==='count' ? Math.max(0,G.cntAt-now) : 0,
     res: G.ph==='end' ? G.res : null, n:[...conns].filter(c=>c.open).length};
@@ -1900,7 +2585,7 @@ function hostRender(force){
           const ph = ic.photo ? photoFor(it.c,it.w) : null;
           const wrap=el('div',{class:'stage-wrap'});
           if(ph) wrap.append(el('img',{class:'photo',src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
-          else { const w=el('div',{class:'word',text:it.w}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
+          else { const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:it.w}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
           if(!wrap.parentNode) stage.append(wrap);
           if(G.cat==='all') $('#hCatLabel').textContent=ic.e+' '+ic.n;
         }
@@ -2472,7 +3157,7 @@ function remoteState(s){
     } else if(s.cur){
       const cc=catOf(s.cur.c);
       $('#rAnsLbl').textContent = s.cur.ph ? '정답 · 화면에는 사진이 보여요' : (s.cat==='all' ? '정답 · '+cc.n : '정답');
-      $('#rAnswer').textContent=s.cur.w;
+      $('#rAnswer').textContent = s.cur.c==='hanja' ? `${s.cur.w} ${s.cur.a}` : (s.cur.a||s.cur.w);
     }
     remoteTimerUI();
   } else if(s.ph==='end'){
