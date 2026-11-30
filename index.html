@@ -2310,12 +2310,35 @@ const PhotoDB = {
     return new Promise((res,rej)=>{ const t=db.transaction('photos','readwrite'); t.objectStore('photos').delete(id); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); });
   },
 };
-let photos=[];               // [{id,cat,name,blob,url}]
+let photos=[], cleanedOnLoad=0;               // [{id,cat,name,blob,url}]
 async function loadPhotos(){
   for(const p of photos) if(p.url && p.blob) URL.revokeObjectURL(p.url);
-  try{ photos=(await PhotoDB.all()).map(p=>({...p,url: p.blob ? URL.createObjectURL(p.blob) : p.src})); }catch(e){ photos=[]; }
+  let all=[];
+  try{ all=await PhotoDB.all(); }catch(e){ all=[]; }
+  // 같은 카테고리·같은 이름이 여러 장이면 하나만 남겨요 (파일로 저장된 사진 우선, 그다음 최근 것)
+  const keep=new Map(), extra=[];
+  for(const p of all){
+    const k=p.cat+'|'+nkey(p.name), cur=keep.get(k);
+    if(!cur){ keep.set(k,p); continue; }
+    const better = (!!p.blob && !cur.blob) || (!!p.blob===!!cur.blob && String(p.id)>String(cur.id));
+    if(better){ extra.push(cur); keep.set(k,p); } else extra.push(p);
+  }
+  for(const p of extra){ try{ await PhotoDB.del(p.id); }catch(e){} }
+  // 기본 목록에 있는 이름이면 그 표기로 맞춰요 (예: 톰크루즈 → 톰 크루즈)
+  for(const p of keep.values()){
+    const base=(DATA[p.cat]||[]).find(x=>nkey(x)===nkey(p.name));
+    if(base && base!==p.name){ p.name=base; try{ const {url,...rec}=p; await PhotoDB.put(rec); }catch(e){} }
+  }
+  photos=[...keep.values()].map(p=>({...p,url: p.blob ? URL.createObjectURL(p.blob) : p.src}));
+  return extra.length;
 }
-function photoFor(cat,name){ return photos.find(p=>p.cat===cat && p.name===name); }
+/* 이름 비교: 한글 저장 방식(NFC/NFD), 띄어쓰기, 대소문자 차이는 같은 이름으로 봐요 */
+const nkey = x => String(x||'').normalize('NFC').replace(/\s+/g,'').toLowerCase();
+function photoFor(cat,name){ const k=nkey(name); return photos.find(p=>p.cat===cat && nkey(p.name)===k); }
+async function blobHash(b){
+  try{ const h=await crypto.subtle.digest('SHA-256', await b.arrayBuffer()); return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+  catch(e){ return 'size:'+b.size; }
+}
 async function resizeImage(file, max=1000){
   const url=URL.createObjectURL(file);
   try{
@@ -2374,7 +2397,8 @@ function buildDeck(cat){
     const c=catOf(k); let items;
     if(c.photo){
       const ups=photos.filter(p=>p.cat===k).map(p=>p.name);
-      const names = onlyPhotos() && ups.length ? [...new Set(ups)] : [...new Set([...DATA[k], ...ups])];
+      const uniq=list=>{ const seen=new Set(); return list.filter(n=>{ const q=nkey(n); if(seen.has(q)) return false; seen.add(q); return true; }); };
+      const names = onlyPhotos() && ups.length ? uniq(ups.map(n=>{ const b=DATA[k].find(x=>nkey(x)===nkey(n)); return b||n; })) : uniq([...DATA[k], ...ups]);
       items=names.map(w=>makeItem(k,w));
     } else items=DATA[k].map(w=>makeItem(k,w));
     const used=new Set(seen[k]||[]);
@@ -2399,7 +2423,7 @@ function hostInit(){
   if(G.ph==='count'){ G.ph='lobby'; }
   hostCode = cleanCode(store.get('sq.hostCode')) || newCode();
   if(hostCode.length!==4) hostCode=newCode();
-  loadPhotos().then(()=>{ if(G.ph==='play'&&!G.deck.length){ G.deck=buildDeck(G.cat); } hostRender(true); });
+  loadPhotos().then(n=>{ cleanedOnLoad=n||0; if(G.ph==='play'&&!G.deck.length){ G.deck=buildDeck(G.cat); } hostRender(true); });
   hostConnect();
   hostRender(true);
   setInterval(hostTick,200);
@@ -2638,12 +2662,14 @@ const nfc = x => String(x||'').normalize('NFC').trim().slice(0,30);
 function pmMsg(t){ $('#pmMsg').textContent=t||''; }
 function pmNameList(cat){
   const base=DATA[cat]||[];
-  const extra=photos.filter(p=>p.cat===cat && !base.includes(p.name)).map(p=>p.name);
+  const keys=new Set(base.map(nkey)), extra=[];
+  for(const p of photos) if(p.cat===cat && !keys.has(nkey(p.name))){ keys.add(nkey(p.name)); extra.push(p.name); }
   return [...base, ...extra];
 }
 function pmOpen(){
   $('#photoModal').classList.remove('hidden'); $('#pmOnly').checked=onlyPhotos();
   pmRender();
+  if(cleanedOnLoad){ alertMsg(`겹친 사진 ${cleanedOnLoad}장을 정리했어요`); cleanedOnLoad=0; }
 }
 function pmRender(){
   const tb=$('#pmTabs'); tb.textContent='';
@@ -2997,21 +3023,31 @@ $('#pmImport').addEventListener('change',async e=>{
   try{
     const j=JSON.parse(await f.text());
     if(!j || j.app!=='speedquiz' || !Array.isArray(j.photos)) throw new Error('format');
-    let n=0;
+    let added=0, changed=0, same=0, bad=0;
+    const done=new Set();
     for(const [i,p] of j.photos.entries()){
-      if(!PHOTO_CATS.some(c=>c.k===p.cat)) continue;
+      if(!PHOTO_CATS.some(c=>c.k===p.cat)){ bad++; continue; }
       const hasData = typeof p.data==='string' && p.data.startsWith('data:image/');
       const hasSrc = typeof p.src==='string' && /^https:\/\//.test(p.src);
-      if(!hasData && !hasSrc) continue;
-      const name=nfc(p.name); if(!name) continue;
+      const name=nfc(p.name);
+      if((!hasData && !hasSrc) || !name){ bad++; continue; }
+      const dk=p.cat+'|'+nkey(name);
+      if(done.has(dk)){ same++; continue; }          // 백업 파일 안에서 겹친 것
+      done.add(dk);
+      alertMsg(`불러오는 중… ${i+1}/${j.photos.length}`);
       const old=photoFor(p.cat,name);
+      const blob = hasData ? await (await fetch(p.data)).blob() : null;
+      if(old){
+        const isSame = blob ? (old.blob && old.blob.size===blob.size && await blobHash(old.blob)===await blobHash(blob)) : (old.src===p.src);
+        if(isSame){ same++; continue; }
+      }
       const id=old?old.id:('ph'+Date.now()+randInt(1e6)+i);
-      if(hasData) await PhotoDB.put({id, cat:p.cat, name, blob: await (await fetch(p.data)).blob()});
-      else await PhotoDB.put({id, cat:p.cat, name, src:p.src});
-      if(!old) photos.push({id,cat:p.cat,name});
-      n++;
+      const rec = blob ? {id, cat:p.cat, name: old?old.name:name, blob} : {id, cat:p.cat, name: old?old.name:name, src:p.src};
+      await PhotoDB.put(rec);
+      if(old){ changed++; Object.assign(old, rec); } else { added++; photos.push({id,cat:p.cat,name}); }
     }
-    await loadPhotos(); pmRender(); alertMsg(`백업에서 사진 ${n}장을 불러왔어요`);
+    await loadPhotos(); pmRender();
+    alertMsg(`백업 불러오기 완료 · 새로 ${added}장 · 바뀐 사진 ${changed}장 · 이미 있어서 건너뜀 ${same}장`+(bad?` · 읽을 수 없음 ${bad}장`:''));
   }catch(err){ alertMsg('백업 파일을 읽지 못했어요. 스피드 퀴즈에서 저장한 파일인지 확인해 주세요.'); }
 });
 
