@@ -87,6 +87,8 @@ input:focus,select:focus{border-color:var(--accent)}
 .stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:10px 2vw;min-height:0}
 .word{font-family:'Black Han Sans',sans-serif;font-weight:400;text-align:center;line-height:1.15;word-break:keep-all;overflow-wrap:anywhere;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
+.photo.logo{background:#fff;padding:min(5vh,40px);max-width:min(100%,720px);max-height:100%}
+.cat small.need{color:var(--pass)}
 .stage-wrap{position:absolute;inset:10px 2vw;display:flex;align-items:center;justify-content:center}
 .word.hanja{font-family:'Noto Serif KR','Apple SD Gothic Neo',serif;font-weight:700}
 .h-ctrl{display:flex;justify-content:center;gap:14px;padding-top:8px}
@@ -217,7 +219,7 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="durs" id="hDurs"></div>
       <button class="primary big-start" id="hStart">게임 시작</button>
       <div style="display:flex;gap:10px;margin-top:12px">
-        <button class="ghost" id="hPhotos" style="flex:1">📷 사진 관리 (인물 · 영화)</button>
+        <button class="ghost" id="hPhotos" style="flex:1">📷 사진 관리 (인물 · 영화 · 로고)</button>
       </div>
       <p class="muted" style="font-size:13px;margin:12px 0 0;text-align:center">리모컨에서도 카테고리·시간을 고르고 시작할 수 있어요</p>
     </div>
@@ -272,7 +274,7 @@ input:focus,select:focus{border-color:var(--accent)}
 <div class="overlay hidden" id="photoModal">
   <div class="card modal">
     <div style="display:flex;align-items:center;gap:10px">
-      <h3 style="flex:1;margin:0">📷 사진 관리 · 인물 · 영화</h3>
+      <h3 style="flex:1;margin:0">📷 사진 관리 · 인물 · 영화 · 로고</h3>
       <button class="ghost" id="pmClose" style="padding:8px 14px">닫기</button>
     </div>
     <p class="muted" style="margin:6px 0 0;font-size:14px;line-height:1.6">사진을 올린 문제는 게임에서 <b>사진만</b> 보여요 (영화는 포스터나 장면 사진). 사진은 이 아이패드에만 저장돼요.</p>
@@ -305,7 +307,7 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="pm-sec">
       <h4>올린 사진</h4>
       <div class="photos" id="pmList" style="margin-top:0"></div>
-      <label class="toggle"><input type="checkbox" id="pmOnly"> 사진 카테고리(인물·영화)에서 <b>사진 있는 문제만</b> 내기</label>
+      <label class="toggle"><input type="checkbox" id="pmOnly"> 인물·영화 카테고리에서도 <b>사진 있는 문제만</b> 내기 <span class="muted" style="font-size:13px">(엠블럼·로고는 항상 사진 있는 것만)</span></label>
     </div>
 
     <div class="pm-sec">
@@ -390,12 +392,15 @@ const CATS = [
   {k:'food',   n:'음식', e:'🍜'},
   {k:'prov',   n:'속담', e:'📜'},
   {k:'idiom',  n:'사자성어', e:'🧩'},
-  {k:'hanja',  n:'한자', e:'📖'},
+  {k:'hanja',  n:'한자', e:'📖', pair:true},
+  {k:'elem',   n:'원소기호', e:'⚗️', pair:true},
   {k:'kmov',   n:'국내영화', e:'🎬', photo:true, movie:true},
   {k:'fmov',   n:'해외영화', e:'🍿', photo:true, movie:true},
   {k:'kcel',   n:'국내 연예인', e:'⭐', photo:true},
   {k:'fcel',   n:'해외 연예인', e:'🌟', photo:true},
   {k:'kfam',   n:'국내 유명인', e:'🏛️', photo:true},
+  {k:'car',    n:'자동차 엠블럼', e:'🚗', photo:true, logo:true, needPhoto:true},
+  {k:'logo',   n:'회사 로고', e:'🏢', photo:true, logo:true, needPhoto:true},
   {k:'all',    n:'전체 섞기', e:'🎲'},
 ];
 const DURS = [60,100,120,180];
@@ -1456,6 +1461,293 @@ idiom: W(`각골난망
 호시탐탐
 혼비백산
 홍익인간`),
+elem: W(`H|수소 (1번)
+He|헬륨 (2번)
+Li|리튬 (3번)
+Be|베릴륨 (4번)
+B|붕소 (5번)
+C|탄소 (6번)
+N|질소 (7번)
+O|산소 (8번)
+F|플루오린 (9번)
+Ne|네온 (10번)
+Na|나트륨(소듐) (11번)
+Mg|마그네슘 (12번)
+Al|알루미늄 (13번)
+Si|규소 (14번)
+P|인 (15번)
+S|황 (16번)
+Cl|염소 (17번)
+Ar|아르곤 (18번)
+K|칼륨(포타슘) (19번)
+Ca|칼슘 (20번)
+Sc|스칸듐 (21번)
+Ti|타이타늄 (22번)
+V|바나듐 (23번)
+Cr|크로뮴 (24번)
+Mn|망가니즈(망간) (25번)
+Fe|철 (26번)
+Co|코발트 (27번)
+Ni|니켈 (28번)
+Cu|구리 (29번)
+Zn|아연 (30번)
+Ga|갈륨 (31번)
+Ge|저마늄(게르마늄) (32번)
+As|비소 (33번)
+Se|셀레늄 (34번)
+Br|브로민 (35번)
+Kr|크립톤 (36번)
+Rb|루비듐 (37번)
+Sr|스트론튬 (38번)
+Y|이트륨 (39번)
+Zr|지르코늄 (40번)
+Nb|나이오븀 (41번)
+Mo|몰리브데넘(몰리브덴) (42번)
+Tc|테크네튬 (43번)
+Ru|루테늄 (44번)
+Rh|로듐 (45번)
+Pd|팔라듐 (46번)
+Ag|은 (47번)
+Cd|카드뮴 (48번)
+In|인듐 (49번)
+Sn|주석 (50번)
+Sb|안티모니(안티몬) (51번)
+Te|텔루륨 (52번)
+I|아이오딘(요오드) (53번)
+Xe|제논 (54번)
+Cs|세슘 (55번)
+Ba|바륨 (56번)
+La|란타넘 (57번)
+Ce|세륨 (58번)
+Pr|프라세오디뮴 (59번)
+Nd|네오디뮴 (60번)
+Pm|프로메튬 (61번)
+Sm|사마륨 (62번)
+Eu|유로퓸 (63번)
+Gd|가돌리늄 (64번)
+Tb|터븀 (65번)
+Dy|디스프로슘 (66번)
+Ho|홀뮴 (67번)
+Er|어븀 (68번)
+Tm|툴륨 (69번)
+Yb|이터븀 (70번)
+Lu|루테튬 (71번)
+Hf|하프늄 (72번)
+Ta|탄탈럼 (73번)
+W|텅스텐 (74번)
+Re|레늄 (75번)
+Os|오스뮴 (76번)
+Ir|이리듐 (77번)
+Pt|백금 (78번)
+Au|금 (79번)
+Hg|수은 (80번)
+Tl|탈륨 (81번)
+Pb|납 (82번)
+Bi|비스무트 (83번)
+Po|폴로늄 (84번)
+At|아스타틴 (85번)
+Rn|라돈 (86번)
+Fr|프랑슘 (87번)
+Ra|라듐 (88번)
+Ac|악티늄 (89번)
+Th|토륨 (90번)
+Pa|프로트악티늄 (91번)
+U|우라늄 (92번)
+Np|넵투늄 (93번)
+Pu|플루토늄 (94번)
+Am|아메리슘 (95번)
+Cm|퀴륨 (96번)
+Bk|버클륨 (97번)
+Cf|캘리포늄 (98번)
+Es|아인슈타이늄 (99번)
+Fm|페르뮴 (100번)
+Md|멘델레븀 (101번)
+No|노벨륨 (102번)
+Lr|로렌슘 (103번)
+Rf|러더포듐 (104번)
+Db|더브늄 (105번)
+Sg|시보귬 (106번)
+Bh|보륨 (107번)
+Hs|하슘 (108번)
+Mt|마이트너륨 (109번)
+Ds|다름슈타튬 (110번)
+Rg|뢴트게늄 (111번)
+Cn|코페르니슘 (112번)
+Nh|니호늄 (113번)
+Fl|플레로븀 (114번)
+Mc|모스코븀 (115번)
+Lv|리버모륨 (116번)
+Ts|테네신 (117번)
+Og|오가네손 (118번)`),
+car: W(`현대
+기아
+제네시스
+KG모빌리티
+르노코리아
+쉐보레
+토요타
+렉서스
+혼다
+닛산
+인피니티
+마쯔다
+스바루
+미쓰비시
+스즈키
+메르세데스-벤츠
+BMW
+아우디
+폭스바겐
+포르쉐
+미니
+볼보
+폴스타
+재규어
+랜드로버
+롤스로이스
+벤틀리
+애스턴마틴
+맥라렌
+페라리
+람보르기니
+마세라티
+알파 로메오
+피아트
+푸조
+시트로엥
+르노
+부가티
+테슬라
+포드
+링컨
+캐딜락
+지프
+크라이슬러
+닷지
+GMC
+뷰익
+BYD
+로터스
+스코다`),
+logo: W(`삼성
+LG
+SK
+롯데
+CJ
+한화
+GS
+포스코
+신세계
+이마트
+홈플러스
+다이소
+올리브영
+무신사
+쿠팡
+네이버
+카카오
+배달의민족
+토스
+당근
+라인
+넥슨
+엔씨소프트
+넷마블
+크래프톤
+하이브
+SM엔터테인먼트
+JYP엔터테인먼트
+YG엔터테인먼트
+대한항공
+아시아나항공
+제주항공
+KT
+SK텔레콤
+LG유플러스
+신한은행
+KB국민은행
+하나은행
+우리은행
+카카오뱅크
+농심
+오뚜기
+빙그레
+오리온
+해태
+파리바게뜨
+뚜레쥬르
+배스킨라빈스
+던킨
+이디야
+메가커피
+컴포즈커피
+빽다방
+BBQ
+BHC
+교촌치킨
+롯데리아
+맘스터치
+스타벅스
+맥도날드
+버거킹
+KFC
+도미노피자
+피자헛
+서브웨이
+코카콜라
+펩시
+레드불
+하리보
+네슬레
+애플
+구글
+마이크로소프트
+아마존
+메타
+넷플릭스
+유튜브
+인스타그램
+X(트위터)
+틱톡
+디즈니
+나이키
+아디다스
+푸마
+뉴발란스
+휠라
+언더아머
+샤넬
+구찌
+루이비통
+에르메스
+프라다
+롤렉스
+이케아
+코스트코
+소니
+닌텐도
+인텔
+엔비디아
+우버
+에어비앤비
+스포티파이
+페이팔
+비자
+마스터카드
+쉘
+레고
+캐논
+니콘
+파나소닉
+필립스
+다이슨
+샤오미
+화웨이
+질레트
+노스페이스
+유니클로
+자라
+H&M`),
 hanja: W(`天|하늘 천
 地|따 지
 玄|검을 현
@@ -2345,7 +2637,7 @@ async function resizeImage(file, max=1000){
     const img=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
     const s=Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight));
     const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*s); c.height=Math.round(img.naturalHeight*s);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const g2=c.getContext('2d'); g2.fillStyle='#fff'; g2.fillRect(0,0,c.width,c.height); g2.drawImage(img,0,0,c.width,c.height);
     return await new Promise(res=>c.toBlob(b=>res(b),'image/jpeg',.86));
   } finally { URL.revokeObjectURL(url); }
 }
@@ -2362,6 +2654,7 @@ $('#hAwake').addEventListener('click',async()=>{ audioUnlock(); await Awake.on()
 /* =====================================================================
    HOST (아이패드)
    ===================================================================== */
+let hostNotice='';
 let peer=null, conns=new Set(), G=null, hostCode=null, idRetries=0, isHostMode=false;
 let lastTickSec=-1, renderedKey='';
 
@@ -2372,7 +2665,7 @@ function hostNewState(prev){
 function onlyPhotos(){ return store.get('sq.onlyPhotos')==='1'; }
 /* 문제 하나: w = 화면에 보이는 것, a = 정답 */
 function makeItem(k, raw){
-  if(k==='hanja'){ const [q,ans]=raw.split('|'); return {w:q, a:ans||q, c:k}; }
+  if(raw.includes('|')){ const [q,ans]=raw.split('|'); return {w:q, a:ans||q, c:k}; }
   if(k==='idiom') return {w:raw.slice(0,2)+'○○', a:raw, c:k};
   return {w:raw, a:raw, c:k};
 }
@@ -2398,7 +2691,7 @@ function buildDeck(cat){
     if(c.photo){
       const ups=photos.filter(p=>p.cat===k).map(p=>p.name);
       const uniq=list=>{ const seen=new Set(); return list.filter(n=>{ const q=nkey(n); if(seen.has(q)) return false; seen.add(q); return true; }); };
-      const names = onlyPhotos() && ups.length ? uniq(ups.map(n=>{ const b=DATA[k].find(x=>nkey(x)===nkey(n)); return b||n; })) : uniq([...DATA[k], ...ups]);
+      const names = (c.needPhoto || (onlyPhotos() && ups.length)) ? uniq(ups.map(n=>{ const b=DATA[k].find(x=>nkey(x)===nkey(n)); return b||n; })) : uniq([...DATA[k], ...ups]);
       items=names.map(w=>makeItem(k,w));
     } else items=DATA[k].map(w=>makeItem(k,w));
     const used=new Set(seen[k]||[]);
@@ -2510,12 +2803,14 @@ function hostAnswer(ok, id){
   if(id && id===lastAnswerId) return;           // 중복 입력 방지
   lastAnswerId=id;
   const it=curItem(); if(!it) return;
-  G.res.push({w: it.c==='hanja' ? `${it.w} ${ansOf(it)}` : ansOf(it), ok:ok?1:0, c:it.c, k:ansOf(it)});
+  G.res.push({w: catOf(it.c).pair ? `${it.w} ${ansOf(it)}` : ansOf(it), ok:ok?1:0, c:it.c, k:ansOf(it)});
   if(ok){ G.score++; SFX.ok(); flash('ok'); } else { SFX.pass(); flash('pass'); }
   G.i++;
   if(G.i>=G.deck.length){ G.deck=shuffle(G.deck.slice()); G.i=0; }
 }
 function hostStart(){
+  if(!canStart(G.cat)){ hostNotice='사진 관리에서 '+catOf(G.cat).n+' 사진을 먼저 올려 주세요'; hostRender(); return; }
+  hostNotice='';
   G.deck=buildDeck(G.cat); G.i=0; G.score=0; G.res=[]; G.ph='count'; G.cntAt=Date.now()+3000; G.endAt=0;
   lastTickSec=-1; lastAnswerId=null;
   SFX.count();
@@ -2547,7 +2842,7 @@ function hostSnapshot(){
     cur: (G.ph==='play'&&it) ? {w:it.w, a:ansOf(it), c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
     rem: G.ph==='play' ? Math.max(0,G.endAt-now) : 0,
     cnt: G.ph==='count' ? Math.max(0,G.cntAt-now) : 0,
-    res: G.ph==='end' ? G.res : null, n:[...conns].filter(c=>c.open).length};
+    res: G.ph==='end' ? G.res : null, av: availCounts(), n:[...conns].filter(c=>c.open).length};
 }
 function hostSend(conn){ try{ if(conn.open) conn.send(hostSnapshot()); }catch(e){} }
 function hostBroadcast(){ if(!G) return; const s=hostSnapshot(); for(const c of conns){ try{ if(c.open) c.send(s); }catch(e){} } }
@@ -2555,13 +2850,17 @@ function hostBroadcast(){ if(!G) return; const s=hostSnapshot(); for(const c of 
 function flash(kind){ const f=$('#flash'); f.className='flash'; void f.offsetWidth; f.className='flash '+kind; }
 
 /* ----- host render ----- */
-function renderCatGrid(box, sel, onPick){
+function renderCatGrid(box, sel, onPick, avail){
   box.textContent='';
   for(const c of CATS){
+    const n = c.needPhoto ? (avail ? (avail[c.k]||0) : photos.filter(p=>p.cat===c.k).length) : null;
     box.append(el('button',{class:'cat'+(c.k===sel?' sel':''),onclick:()=>onPick(c.k)},
-      el('span',{class:'e',text:c.e}), el('span',{text:c.n})));
+      el('span',{class:'e',text:c.e}), el('span',{text:c.n}),
+      c.needPhoto ? el('small',{class:n?'':'need',text:n?`사진 ${n}개`:'사진 필요'}) : null));
   }
 }
+function availCounts(){ const o={}; for(const c of CATS) if(c.needPhoto) o[c.k]=photos.filter(p=>p.cat===c.k).length; return o; }
+function canStart(cat){ return !(catOf(cat).needPhoto && !photos.some(p=>p.cat===cat)); }
 function renderDurGrid(box, sel, onPick){
   box.textContent='';
   for(const d of DURS) box.append(el('button',{class:'dur'+(d===sel?' sel':''),onclick:()=>onPick(d),text:d===60?'1분':d===100?'100초':d===120?'2분':'3분'}));
@@ -2581,7 +2880,9 @@ function hostRender(force){
   if(G.ph==='lobby'){
     renderCatGrid($('#hCats'), G.cat, k=>hostCommand({t:'cat',v:k}));
     renderDurGrid($('#hDurs'), G.dur, d=>hostCommand({t:'dur',v:d}));
-    $('#hStart').textContent=`게임 시작 · ${catOf(G.cat).n} · ${durLabel(G.dur)}`;
+    const ok=canStart(G.cat);
+    $('#hStart').disabled=!ok;
+    $('#hStart').textContent= ok ? `게임 시작 · ${catOf(G.cat).n} · ${durLabel(G.dur)}` : `📷 ${catOf(G.cat).n} 사진을 먼저 올려 주세요`;
     renderedKey='';
     return;
   }
@@ -2608,7 +2909,7 @@ function hostRender(force){
           const ic=catOf(it.c);
           const ph = ic.photo ? photoFor(it.c,it.w) : null;
           const wrap=el('div',{class:'stage-wrap'});
-          if(ph) wrap.append(el('img',{class:'photo',src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
+          if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
           else { const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:it.w}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
           if(!wrap.parentNode) stage.append(wrap);
           if(G.cat==='all') $('#hCatLabel').textContent=ic.e+' '+ic.n;
@@ -2722,10 +3023,16 @@ async function apiJSON(base, params){
 }
 const wikiJSON = params => apiJSON(WIKI, params);
 const BAD_FILE=/logo|로고|flag|국기|signature|서명|icon|map|지도|coat of arms|emblem|diagram|chart|\.svg/i;
-function fileItems(pages, label, allowPoster){
+function fileItems(pages, label, allowPoster, logo){
   const out=[];
   for(const p of (pages||[])){
     const ii=p.imageinfo&&p.imageinfo[0]; if(!ii) continue;
+    if(logo){
+      if(!/^image\/(jpeg|webp|png|svg\+xml|gif)$/.test(ii.mime||'')) continue;
+      if(/flag|국기|signature|서명|map|지도|coat of arms|diagram|chart/i.test(p.title)) continue;
+      if(ii.width && ii.width<80) continue;
+      out.push({url:ii.thumburl||ii.url, label}); continue;
+    }
     if(!/^image\/(jpeg|webp)$/.test(ii.mime||'')) continue;
     if(BAD_FILE.test(p.title)) continue;
     if(!allowPoster && /poster|포스터/i.test(p.title)) continue;
@@ -2734,9 +3041,12 @@ function fileItems(pages, label, allowPoster){
   }
   return out;
 }
-function makeSources(name, movie){
+function makeSources(name, kind){
+  const movie = kind==='movie', logo = kind==='logo';
   const ctx={titles:[], qid:null, en:null, cat:null};
   const q = movie ? name+' 영화' : name;
+  const II={prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'};
+  const commonsFile = async (file,label)=>{ const f=await apiJSON(COMMONS,Object.assign({action:'query',titles:'File:'+file},II)).catch(()=>({})); return fileItems(f.query&&f.query.pages,label,true,logo); };
   return [
     // 1) 한국어 위키백과 문서의 대표 사진 + 문서 속 사진
     async()=>{
@@ -2745,7 +3055,7 @@ function makeSources(name, movie){
       if(!ctx.titles.length) return [];
       const [pi,gi]=await Promise.all([
         wikiJSON({action:'query',titles:ctx.titles.join('|'),prop:'pageimages|pageprops',piprop:'thumbnail',pithumbsize:'960',ppprop:'wikibase_item'}),
-        wikiJSON({action:'query',generator:'images',titles:ctx.titles[0],gimlimit:'50',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'}).catch(()=>({}))
+        wikiJSON(Object.assign({action:'query',generator:'images',titles:ctx.titles[0],gimlimit:'50'},II)).catch(()=>({}))
       ]);
       const pages=(pi.query&&pi.query.pages)||[], out=[];
       for(const t of ctx.titles){
@@ -2753,38 +3063,37 @@ function makeSources(name, movie){
         if(p && t===ctx.titles[0] && p.pageprops) ctx.qid=p.pageprops.wikibase_item||null;
         if(p&&p.thumbnail) out.push({url:p.thumbnail.source,label:'위키백과 · '+t});
       }
-      return out.concat(fileItems(gi.query&&gi.query.pages, '위키백과 · '+ctx.titles[0], movie));
+      return out.concat(fileItems(gi.query&&gi.query.pages, '위키백과 · '+ctx.titles[0], movie, logo));
     },
-    // 2) 위키데이터로 공용 분류(Category) 찾아서 그 안의 사진들
+    // 2) 위키데이터: 로고(P154)·대표 사진(P18)·공용 분류(P373)
     async()=>{
       if(!ctx.qid) return [];
       const d=await apiJSON(WIKIDATA,{action:'wbgetentities',ids:ctx.qid,props:'claims|labels',languages:'en|ko'});
       const e=d.entities&&d.entities[ctx.qid]; if(!e) return [];
       ctx.en = e.labels && e.labels.en && e.labels.en.value || null;
-      const c=e.claims&&e.claims.P373&&e.claims.P373[0]&&e.claims.P373[0].mainsnak.datavalue;
-      ctx.cat = c ? c.value : null;
+      const claim = id => e.claims&&e.claims[id]&&e.claims[id][0]&&e.claims[id][0].mainsnak.datavalue;
+      const c=claim('P373'); ctx.cat = c ? c.value : null;
       const out=[];
-      const p18=e.claims&&e.claims.P18&&e.claims.P18[0]&&e.claims.P18[0].mainsnak.datavalue;
-      if(p18){
-        const f=await apiJSON(COMMONS,{action:'query',titles:'File:'+p18.value,prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'}).catch(()=>({}));
-        out.push(...fileItems(f.query&&f.query.pages,'위키데이터 대표 사진',true));
-      }
-      if(ctx.cat){
-        const m=await apiJSON(COMMONS,{action:'query',generator:'categorymembers',gcmtitle:'Category:'+ctx.cat,gcmtype:'file',gcmlimit:'80',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'});
-        out.push(...fileItems(m.query&&m.query.pages,'위키미디어 공용 · '+ctx.cat,movie));
+      if(logo){ for(const cl of ((e.claims&&e.claims.P154)||[])){ const v=cl.mainsnak&&cl.mainsnak.datavalue; if(v) out.push(...await commonsFile(v.value,'위키데이터 로고')); } }
+      const p18=claim('P18'); if(p18 && !logo) out.push(...await commonsFile(p18.value,'위키데이터 대표 사진'));
+      if(ctx.cat && !logo){
+        const m=await apiJSON(COMMONS,Object.assign({action:'query',generator:'categorymembers',gcmtitle:'Category:'+ctx.cat,gcmtype:'file',gcmlimit:'80'},II));
+        out.push(...fileItems(m.query&&m.query.pages,'위키미디어 공용 · '+ctx.cat,movie,logo));
       }
       return out;
     },
     // 3) 공용 검색 (영어 이름)
     async()=>{
       if(!ctx.en) return [];
-      const m=await apiJSON(COMMONS,{action:'query',generator:'search',gsrsearch:(movie?ctx.en+' film':ctx.en)+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'40',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'});
-      return fileItems(m.query&&m.query.pages,'공용 검색 · '+ctx.en,movie);
+      const term = logo ? ctx.en+' logo' : (movie?ctx.en+' film':ctx.en)+' filetype:bitmap';
+      const m=await apiJSON(COMMONS,Object.assign({action:'query',generator:'search',gsrsearch:term,gsrnamespace:'6',gsrlimit:'40'},II));
+      return fileItems(m.query&&m.query.pages,'공용 검색 · '+ctx.en,movie,logo);
     },
     // 4) 공용 검색 (한글 이름)
     async()=>{
-      const m=await apiJSON(COMMONS,{action:'query',generator:'search',gsrsearch:q+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'40',prop:'imageinfo',iiprop:'url|mime|size',iiurlwidth:'960'});
-      return fileItems(m.query&&m.query.pages,'공용 검색 · '+q,movie);
+      const term = logo ? name+' 로고' : q+' filetype:bitmap';
+      const m=await apiJSON(COMMONS,Object.assign({action:'query',generator:'search',gsrsearch:term,gsrnamespace:'6',gsrlimit:'40'},II));
+      return fileItems(m.query&&m.query.pages,'공용 검색 · '+term,movie,logo);
     },
   ];
 }
@@ -2814,7 +3123,7 @@ function sugRender(note){
 }
 async function pmSuggest(name){
   const token=++sugToken;
-  SUG={name, token, pool:[], seen:new Set(), sources:makeSources(name, !!catOf(pmTab).movie), si:0, page:0, failed:0};
+  SUG={name, token, pool:[], seen:new Set(), sources:makeSources(name, catOf(pmTab).movie?'movie':catOf(pmTab).logo?'logo':null), si:0, page:0, failed:0};
   const box=$('#pmSug'); box.textContent=''; $('#pmSugInfo').textContent='';
   box.append(el('div',{class:'muted',style:'grid-column:1/-1;font-size:14px',text:'사진 찾는 중…'}));
   await sugFill(SUG_PAGE);
@@ -2973,7 +3282,7 @@ $('#pmPaste').addEventListener('click', async ()=>{
 });
 $('#pmGoogle').addEventListener('click',()=>{
   if(!pmCur) return;
-  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(pmCur+(catOf(pmTab).movie?' 영화 스틸컷':'')),'_blank');
+  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(pmCur+(catOf(pmTab).movie?' 영화 스틸컷':pmTab==='car'?' 엠블럼':pmTab==='logo'?' 로고':'')),'_blank');
   pmMsg('사진을 길게 눌러 복사 → 여기서 붙여넣기 (화면 분할이면 끌어다 놓기)');
 });
 $('#pmFileBtn').addEventListener('click',()=>$('#pmFile').click());
@@ -3052,7 +3361,7 @@ $('#pmImport').addEventListener('change',async e=>{
 });
 
 $('#pmOnly').addEventListener('change',e=>store.set('sq.onlyPhotos',e.target.checked?'1':'0'));
-$('#pmClose').addEventListener('click',()=>{ $('#photoModal').classList.add('hidden'); sugToken++; });
+$('#pmClose').addEventListener('click',()=>{ $('#photoModal').classList.add('hidden'); sugToken++; if(G){ hostRender(true); hostBroadcast(); } });
 $('#hPhotos').addEventListener('click',pmOpen);
 $('#hStart').addEventListener('click',()=>{ audioUnlock(); hostCommand({t:'start'}); });
 $('#hAgain').addEventListener('click',()=>hostCommand({t:'again'}));
@@ -3176,9 +3485,11 @@ function remoteState(s){
   if(s.ph!==prevPh){ prevPh=s.ph; keepAwake(s.ph==='play'||s.ph==='count'); }
   if(s.ph==='lobby'){
     remoteView('lobby');
-    renderCatGrid($('#rCats'), s.cat, k=>{ remoteSend({t:'cat',v:k}); });
+    renderCatGrid($('#rCats'), s.cat, k=>{ remoteSend({t:'cat',v:k}); }, s.av||{});
     renderDurGrid($('#rDurs'), s.dur, d=>{ remoteSend({t:'dur',v:d}); });
-    $('#rStart').textContent=`게임 시작 · ${catOf(s.cat).n} · ${durLabel(s.dur)}`;
+    const okS = !(catOf(s.cat).needPhoto && !(s.av&&s.av[s.cat]));
+    $('#rStart').disabled=!okS;
+    $('#rStart').textContent= okS ? `게임 시작 · ${catOf(s.cat).n} · ${durLabel(s.dur)}` : `아이패드 사진 관리에서 ${catOf(s.cat).n} 사진을 올려 주세요`;
   } else if(s.ph==='count' || s.ph==='play'){
     remoteView('play');
     const c=catOf(s.cat);
@@ -3193,7 +3504,7 @@ function remoteState(s){
     } else if(s.cur){
       const cc=catOf(s.cur.c);
       $('#rAnsLbl').textContent = s.cur.ph ? '정답 · 화면에는 사진이 보여요' : (s.cat==='all' ? '정답 · '+cc.n : '정답');
-      $('#rAnswer').textContent = s.cur.c==='hanja' ? `${s.cur.w} ${s.cur.a}` : (s.cur.a||s.cur.w);
+      $('#rAnswer').textContent = catOf(s.cur.c).pair ? `${s.cur.w} ${s.cur.a}` : (s.cur.a||s.cur.w);
     }
     remoteTimerUI();
   } else if(s.ph==='end'){
