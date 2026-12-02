@@ -87,6 +87,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:10px 2vw;min-height:0}
 .word{font-family:'Black Han Sans',sans-serif;font-weight:400;text-align:center;line-height:1.15;word-break:keep-all;overflow-wrap:anywhere;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
+.flagimg{height:100%;max-width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
 .photo.logo{background:#fff;padding:min(5vh,40px);max-width:min(100%,720px);max-height:100%}
 .cat small.need{color:var(--pass)}
 .stage-wrap{position:absolute;inset:10px 2vw;display:flex;align-items:center;justify-content:center}
@@ -394,6 +395,7 @@ const CATS = [
   {k:'idiom',  n:'사자성어', e:'🧩'},
   {k:'hanja',  n:'한자', e:'📖', pair:true},
   {k:'elem',   n:'원소기호', e:'⚗️', pair:true},
+  {k:'flag',   n:'나라 국기', e:'🏳️', flag:true},
   {k:'kmov',   n:'국내영화', e:'🎬', photo:true, movie:true},
   {k:'fmov',   n:'해외영화', e:'🍿', photo:true, movie:true},
   {k:'kcel',   n:'국내 연예인', e:'⭐', photo:true},
@@ -405,6 +407,9 @@ const CATS = [
 ];
 const DURS = [60,100,120,180];
 const W = s => s.trim().split(/\s*\n\s*/).filter(Boolean);
+/* 국기 그림: flag-icons (MIT 라이선스) · 인터넷이 안 되면 이모지 국기로 대신 보여줘요 */
+const FLAG_URL = code => `https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/${code}.svg`;
+const flagEmoji = code => String.fromCodePoint(...[...code.toUpperCase()].map(c=>127397+c.charCodeAt(0)));
 const DATA = {
 animal: W(`강아지
 고양이
@@ -1748,6 +1753,200 @@ X(트위터)
 유니클로
 자라
 H&M`),
+flag: W(`af|아프가니스탄
+al|알바니아
+dz|알제리
+ad|안도라
+ao|앙골라
+ag|앤티가 바부다
+ar|아르헨티나
+am|아르메니아
+au|호주
+at|오스트리아
+az|아제르바이잔
+bs|바하마
+bh|바레인
+bd|방글라데시
+bb|바베이도스
+by|벨라루스
+be|벨기에
+bz|벨리즈
+bj|베냉
+bt|부탄
+bo|볼리비아
+ba|보스니아 헤르체고비나
+bw|보츠와나
+br|브라질
+bn|브루나이
+bg|불가리아
+bf|부르키나파소
+bi|부룬디
+cv|카보베르데
+kh|캄보디아
+cm|카메룬
+ca|캐나다
+cf|중앙아프리카공화국
+td|차드
+cl|칠레
+cn|중국
+co|콜롬비아
+km|코모로
+cg|콩고
+cd|콩고민주공화국
+cr|코스타리카
+ci|코트디부아르
+hr|크로아티아
+cu|쿠바
+cy|키프로스
+cz|체코
+dk|덴마크
+dj|지부티
+dm|도미니카연방
+do|도미니카공화국
+ec|에콰도르
+eg|이집트
+sv|엘살바도르
+gq|적도기니
+er|에리트레아
+ee|에스토니아
+sz|에스와티니
+et|에티오피아
+fj|피지
+fi|핀란드
+fr|프랑스
+ga|가봉
+gm|감비아
+ge|조지아
+de|독일
+gh|가나
+gr|그리스
+gd|그레나다
+gt|과테말라
+gn|기니
+gw|기니비사우
+gy|가이아나
+ht|아이티
+hn|온두라스
+hu|헝가리
+is|아이슬란드
+in|인도
+id|인도네시아
+ir|이란
+iq|이라크
+ie|아일랜드
+il|이스라엘
+it|이탈리아
+jm|자메이카
+jp|일본
+jo|요르단
+kz|카자흐스탄
+ke|케냐
+ki|키리바시
+kp|북한
+kr|대한민국
+kw|쿠웨이트
+kg|키르기스스탄
+la|라오스
+lv|라트비아
+lb|레바논
+ls|레소토
+lr|라이베리아
+ly|리비아
+li|리히텐슈타인
+lt|리투아니아
+lu|룩셈부르크
+mg|마다가스카르
+mw|말라위
+my|말레이시아
+mv|몰디브
+ml|말리
+mt|몰타
+mh|마셜 제도
+mr|모리타니
+mu|모리셔스
+mx|멕시코
+fm|미크로네시아
+md|몰도바
+mc|모나코
+mn|몽골
+me|몬테네그로
+ma|모로코
+mz|모잠비크
+mm|미얀마
+na|나미비아
+nr|나우루
+np|네팔
+nl|네덜란드
+nz|뉴질랜드
+ni|니카라과
+ne|니제르
+ng|나이지리아
+mk|북마케도니아
+no|노르웨이
+om|오만
+pk|파키스탄
+pw|팔라우
+pa|파나마
+pg|파푸아뉴기니
+py|파라과이
+pe|페루
+ph|필리핀
+pl|폴란드
+pt|포르투갈
+qa|카타르
+ro|루마니아
+ru|러시아
+rw|르완다
+kn|세인트키츠 네비스
+lc|세인트루시아
+vc|세인트빈센트 그레나딘
+ws|사모아
+sm|산마리노
+st|상투메 프린시페
+sa|사우디아라비아
+sn|세네갈
+rs|세르비아
+sc|세이셸
+sl|시에라리온
+sg|싱가포르
+sk|슬로바키아
+si|슬로베니아
+sb|솔로몬 제도
+so|소말리아
+za|남아프리카공화국
+ss|남수단
+es|스페인
+lk|스리랑카
+sd|수단
+sr|수리남
+se|스웨덴
+ch|스위스
+sy|시리아
+tj|타지키스탄
+tz|탄자니아
+th|태국
+tl|동티모르
+tg|토고
+to|통가
+tt|트리니다드 토바고
+tn|튀니지
+tr|튀르키예
+tm|투르크메니스탄
+tv|투발루
+ug|우간다
+ua|우크라이나
+ae|아랍에미리트
+gb|영국
+us|미국
+uy|우루과이
+uz|우즈베키스탄
+vu|바누아투
+ve|베네수엘라
+vn|베트남
+ye|예멘
+zm|잠비아
+zw|짐바브웨
+va|바티칸`),
 hanja: W(`天|하늘 천
 地|따 지
 玄|검을 현
@@ -2909,7 +3108,13 @@ function hostRender(force){
           const ic=catOf(it.c);
           const ph = ic.photo ? photoFor(it.c,it.w) : null;
           const wrap=el('div',{class:'stage-wrap'});
-          if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
+          if(ic.flag){
+            const img=el('img',{class:'flagimg',src:FLAG_URL(it.w),alt:''});
+            img.onerror=()=>{ const w=el('div',{class:'word',text:flagEmoji(it.w)}); img.replaceWith(w); fitText(w,wrap); };
+            wrap.append(img);
+            const nx=G.deck[(G.i+1)%G.deck.length]; if(nx && catOf(nx.c).flag){ const pre=new Image(); pre.src=FLAG_URL(nx.w); }   // 다음 국기 미리 불러오기
+          }
+          else if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
           else { const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:it.w}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
           if(!wrap.parentNode) stage.append(wrap);
           if(G.cat==='all') $('#hCatLabel').textContent=ic.e+' '+ic.n;
@@ -3504,7 +3709,7 @@ function remoteState(s){
     } else if(s.cur){
       const cc=catOf(s.cur.c);
       $('#rAnsLbl').textContent = s.cur.ph ? '정답 · 화면에는 사진이 보여요' : (s.cat==='all' ? '정답 · '+cc.n : '정답');
-      $('#rAnswer').textContent = catOf(s.cur.c).pair ? `${s.cur.w} ${s.cur.a}` : (s.cur.a||s.cur.w);
+      $('#rAnswer').textContent = catOf(s.cur.c).pair ? `${s.cur.w} ${s.cur.a}` : catOf(s.cur.c).flag ? `${flagEmoji(s.cur.w)} ${s.cur.a}` : (s.cur.a||s.cur.w);
     }
     remoteTimerUI();
   } else if(s.ph==='end'){
