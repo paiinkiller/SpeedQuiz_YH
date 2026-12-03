@@ -152,6 +152,12 @@ input:focus,select:focus{border-color:var(--accent)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph span{position:absolute;left:0;right:0;bottom:0;padding:6px 8px;font-size:13px;font-weight:700;background:linear-gradient(transparent,rgba(0,0,0,.8))}
 .ph button{position:absolute;top:6px;right:6px;width:28px;height:28px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);font-size:14px}
+.q-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;max-height:52vh;overflow-y:auto;padding:2px}
+.q-chip{padding:8px 12px;border-radius:12px;font-size:15px;font-weight:700;background:var(--card2);border:1px solid transparent;color:var(--text);text-align:left}
+.q-chip.ex{color:var(--danger);background:rgba(255,84,104,.08);border-color:rgba(255,84,104,.45)}
+.cat small.exn{color:var(--danger)}
+#qOnlyEx.on{background:var(--danger);color:#fff;border-color:var(--danger)}
+#qReset.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
 .toggle{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
 .toggle input{width:22px;height:22px}
 .tabs2{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
@@ -222,6 +228,7 @@ input:focus,select:focus{border-color:var(--accent)}
       <button class="primary big-start" id="hStart">게임 시작</button>
       <div style="display:flex;gap:10px;margin-top:12px">
         <button class="ghost" id="hPhotos" style="flex:1">📷 사진 관리 (인물 · 영화 · 로고)</button>
+        <button class="ghost" id="hQuestions" style="flex:1">📝 문제 관리</button>
       </div>
       <p class="muted" style="font-size:13px;margin:12px 0 0;text-align:center">리모컨에서도 카테고리·시간을 고르고 시작할 수 있어요</p>
     </div>
@@ -269,6 +276,25 @@ input:focus,select:focus{border-color:var(--accent)}
     <div style="font-size:54px">👆</div>
     <h3 style="margin:10px 0 6px;font-size:22px">화면을 한 번 터치해 주세요</h3>
     <p class="muted" style="margin:0;line-height:1.6">게임 중에 화면이 꺼지지 않게 하고<br>효과음을 켜려면 터치가 한 번 필요해요.</p>
+  </div>
+</div>
+
+<!-- question manager -->
+<div class="overlay hidden" id="qModal">
+  <div class="card modal">
+    <div style="display:flex;align-items:center;gap:10px">
+      <h3 style="flex:1;margin:0">📝 문제 관리</h3>
+      <button class="ghost" id="qClose" style="padding:8px 14px">닫기</button>
+    </div>
+    <p class="muted" style="margin:6px 0 0;font-size:14px;line-height:1.6">문제를 누르면 <b>제외</b>/<b>포함</b>이 바뀌어요. <b style="color:var(--danger)">빨간 글씨</b>는 제외된 문제라 게임에 나오지 않아요. 이 아이패드에 저장되고, 사진 관리의 백업 파일에도 같이 저장돼요.</p>
+    <div class="tabs2" id="qTabs"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;align-items:center">
+      <input id="qSearch" placeholder="🔍 검색" autocomplete="off" style="flex:1;min-width:160px">
+      <button class="ghost" id="qOnlyEx" style="padding:10px 14px;font-size:14px">제외된 것만 보기</button>
+      <button class="ghost" id="qReset" style="padding:10px 14px;font-size:14px">이 카테고리 모두 포함</button>
+    </div>
+    <div class="muted" id="qInfo" style="font-size:14px;margin-top:12px"></div>
+    <div class="q-list" id="qList"></div>
   </div>
 </div>
 
@@ -2993,17 +3019,33 @@ function rememberSeen(res){
   }
   saveSeen(seen);
 }
+/* 제외한 문제 (문제 관리) : {카테고리: [원래 문제 문자열...]} */
+function loadEx(){ try{ return JSON.parse(store.get('sq.excluded')||'{}')||{}; }catch(e){ return {}; } }
+function saveEx(o){ store.set('sq.excluded', JSON.stringify(o)); }
+function exSet(k){ return new Set(loadEx()[k]||[]); }
+const uniqNames = list=>{ const seen=new Set(); return list.filter(n=>{ const q=nkey(n); if(seen.has(q)) return false; seen.add(q); return true; }); };
+/* 카테고리의 모든 문제 (제외 포함) — 문제 관리 화면용 */
+function catAllRaw(k){
+  const c=catOf(k);
+  if(!c.photo) return DATA[k].slice();
+  return uniqNames([...DATA[k], ...photos.filter(p=>p.cat===k).map(p=>p.name)]);
+}
+/* 실제로 낼 수 있는 문제 (사진 조건 + 제외 반영) */
+function catPool(k){
+  const c=catOf(k); let raws;
+  if(c.photo){
+    const ups=photos.filter(p=>p.cat===k).map(p=>p.name);
+    raws = (c.needPhoto || (onlyPhotos() && ups.length)) ? uniqNames(ups.map(n=>DATA[k].find(x=>nkey(x)===nkey(n))||n)) : uniqNames([...DATA[k], ...ups]);
+  } else raws=DATA[k];
+  const ex=exSet(k);
+  return raws.filter(r=>!ex.has(r)).map(r=>makeItem(k,r));
+}
 function buildDeck(cat){
   const keys = cat==='all' ? CATS.filter(c=>c.k!=='all').map(c=>c.k) : [cat];
   const seen=loadSeen(); let fresh=[], old=[], changed=false;
   for(const k of keys){
-    const c=catOf(k); let items;
-    if(c.photo){
-      const ups=photos.filter(p=>p.cat===k).map(p=>p.name);
-      const uniq=list=>{ const seen=new Set(); return list.filter(n=>{ const q=nkey(n); if(seen.has(q)) return false; seen.add(q); return true; }); };
-      const names = (c.needPhoto || (onlyPhotos() && ups.length)) ? uniq(ups.map(n=>{ const b=DATA[k].find(x=>nkey(x)===nkey(n)); return b||n; })) : uniq([...DATA[k], ...ups]);
-      items=names.map(w=>makeItem(k,w));
-    } else items=DATA[k].map(w=>makeItem(k,w));
+    const items=catPool(k);
+    if(!items.length) continue;
     const used=new Set(seen[k]||[]);
     let f=items.filter(it=>!used.has(ansOf(it)));
     if(f.length < Math.max(15, Math.ceil(items.length*0.2))){ seen[k]=[]; f=items; changed=true; }   // 거의 다 나왔으면 처음부터
@@ -3189,14 +3231,25 @@ function flash(kind){ const f=$('#flash'); f.className='flash'; void f.offsetWid
 function renderCatGrid(box, sel, onPick, avail){
   box.textContent='';
   for(const c of CATS){
-    const n = c.needPhoto ? (avail ? (avail[c.k]||0) : photos.filter(p=>p.cat===c.k).length) : null;
+    const av = avail || availCounts();
+    const n = c.needPhoto ? (av[c.k]||0) : null;
+    const xn = av['x_'+c.k]||0;
     box.append(el('button',{class:'cat'+(c.k===sel?' sel':''),onclick:()=>onPick(c.k)},
       el('span',{class:'e',text:c.e}), el('span',{text:c.n}),
-      c.needPhoto ? el('small',{class:n?'':'need',text:n?`사진 ${n}개`:'사진 필요'}) : null));
+      c.needPhoto ? el('small',{class:n?'':'need',text:n?`사진 ${n}개`:'사진 필요'}) : (xn ? el('small',{class:'exn',text:`제외 ${xn}개`}) : null)));
   }
 }
-function availCounts(){ const o={}; for(const c of CATS) if(c.needPhoto) o[c.k]=photos.filter(p=>p.cat===c.k).length; return o; }
-function canStart(cat){ return !(catOf(cat).needPhoto && !photos.some(p=>p.cat===cat)); }
+function availCounts(){
+  const o={}, ex=loadEx(); let all=0;
+  for(const c of CATS){ if(c.k==='all') continue; const n=catPool(c.k).length; o[c.k]=n; all+=n; o['x_'+c.k]=(ex[c.k]||[]).length; }
+  o.all=all; return o;
+}
+function canStart(cat){ return (cat==='all' ? availCounts().all : catPool(cat).length) > 0; }
+function startBlockMsg(cat, remote){
+  const c=catOf(cat);
+  if(c.needPhoto && !photos.some(p=>p.cat===cat)) return remote ? `아이패드 사진 관리에서 ${c.n} 사진을 올려 주세요` : `📷 ${c.n} 사진을 먼저 올려 주세요`;
+  return `${c.n}: 모든 문제가 제외돼 있어요 (문제 관리)`;
+}
 function renderDurGrid(box, sel, onPick){
   box.textContent='';
   for(const d of DURS) box.append(el('button',{class:'dur'+(d===sel?' sel':''),onclick:()=>onPick(d),text:d===60?'1분':d===100?'100초':d===120?'2분':'3분'}));
@@ -3218,7 +3271,7 @@ function hostRender(force){
     renderDurGrid($('#hDurs'), G.dur, d=>hostCommand({t:'dur',v:d}));
     const ok=canStart(G.cat);
     $('#hStart').disabled=!ok;
-    $('#hStart').textContent= ok ? `게임 시작 · ${catOf(G.cat).n} · ${durLabel(G.dur)}` : `📷 ${catOf(G.cat).n} 사진을 먼저 올려 주세요`;
+    $('#hStart').textContent= ok ? `게임 시작 · ${catOf(G.cat).n} · ${durLabel(G.dur)}` : startBlockMsg(G.cat,false);
     renderedKey='';
     return;
   }
@@ -3298,6 +3351,63 @@ function fitText(node, box){
   node.style.fontSize=best+'px';
 }
 window.addEventListener('resize',()=>{ renderedKey=''; if(G&&$('#host').offsetParent!==null) hostRender(true); });
+
+/* ----- question manager (문제 관리) ----- */
+let qTab='animal', qOnlyEx=false, qResetArm=0;
+function qLabel(k, raw){
+  const it=makeItem(k,raw), c=catOf(k);
+  if(c.pair) return `${it.w} ${it.a}`;
+  if(c.flag) return `${flagEmoji(it.w)} ${it.a}`;
+  return it.a;
+}
+function qOpen(){ $('#qModal').classList.remove('hidden'); qRender(); }
+function qRenderTabs(){
+  const tb=$('#qTabs'), ex=loadEx(); tb.textContent='';
+  for(const c of CATS){
+    if(c.k==='all') continue;
+    const xn=(ex[c.k]||[]).length;
+    tb.append(el('button',{class:c.k===qTab?'on':'',onclick:()=>{ qTab=c.k; $('#qSearch').value=''; qRender(); }},
+      `${c.e} ${c.n}`, xn ? el('span',{style:'color:'+(c.k===qTab?'#8a0016':'var(--danger)')+';margin-left:4px',text:`(제외 ${xn})`}) : null));
+  }
+}
+function qInfo(){
+  const all=catAllRaw(qTab), ex=exSet(qTab);
+  const xn=all.filter(r=>ex.has(r)).length;
+  $('#qInfo').textContent=`전체 ${all.length}개 · 출제 ${all.length-xn}개 · 제외 ${xn}개`+(catOf(qTab).needPhoto?' · 엠블럼·로고는 사진을 올린 것만 나와요':'');
+}
+function qRender(){
+  qRenderTabs(); qInfo();
+  $('#qOnlyEx').classList.toggle('on',qOnlyEx);
+  const box=$('#qList'); box.textContent='';
+  const q=nkey($('#qSearch').value), ex=exSet(qTab);
+  let list=catAllRaw(qTab).map(r=>({r, label:qLabel(qTab,r)}));
+  if(q) list=list.filter(x=>nkey(x.label).includes(q) || nkey(x.r).includes(q));
+  if(qOnlyEx) list=list.filter(x=>ex.has(x.r));
+  if(!list.length){ box.append(el('div',{class:'muted',style:'padding:14px 0',text: qOnlyEx?'제외된 문제가 없어요':'찾는 문제가 없어요'})); return; }
+  for(const x of list){
+    const b=el('button',{class:'q-chip'+(ex.has(x.r)?' ex':''),text:x.label,title:ex.has(x.r)?'누르면 다시 포함':'누르면 제외',onclick:()=>{
+      const o=loadEx(), set=new Set(o[qTab]||[]);
+      if(set.has(x.r)) set.delete(x.r); else set.add(x.r);
+      o[qTab]=[...set]; saveEx(o);
+      b.classList.toggle('ex', set.has(x.r)); b.title=set.has(x.r)?'누르면 다시 포함':'누르면 제외';
+      if(qOnlyEx && !set.has(x.r)) b.remove();
+      qInfo(); qRenderTabs();
+    }});
+    box.append(b);
+  }
+}
+$('#hQuestions').addEventListener('click',qOpen);
+$('#qSearch').addEventListener('input',()=>qRender());
+$('#qOnlyEx').addEventListener('click',()=>{ qOnlyEx=!qOnlyEx; qRender(); });
+$('#qReset').addEventListener('click',()=>{
+  const b=$('#qReset');
+  if(!exSet(qTab).size) return;
+  if(Date.now()-qResetArm>3000){ qResetArm=Date.now(); b.textContent='한 번 더 누르면 모두 포함'; b.classList.add('armed'); setTimeout(()=>{ b.textContent='이 카테고리 모두 포함'; b.classList.remove('armed'); },3000); return; }
+  qResetArm=0; b.textContent='이 카테고리 모두 포함'; b.classList.remove('armed');
+  const o=loadEx(); delete o[qTab]; saveEx(o); qRender();
+});
+$('#qClose').addEventListener('click',()=>{ $('#qModal').classList.add('hidden'); if(G){ hostRender(true); hostBroadcast(); } });
+/* 사진 관리·문제 관리 창이 열려 있을 때 정답/패스 키보드 단축키가 동작하지 않게 */
 
 /* ----- photo manager ----- */
 let pmTab='kcel', pmCur='', pmFromList=false, sugToken=0;
@@ -3657,9 +3767,9 @@ function alertMsg(t){ $('#pmNamesInfo').textContent=t; }
 /* 백업 저장 / 불러오기 */
 function blobToDataURL(b){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(b); }); }
 $('#pmExport').addEventListener('click',async ()=>{
-  if(!photos.length){ alertMsg('저장할 사진이 없어요'); return; }
+  if(!photos.length && !Object.values(loadEx()).some(a=>a.length)){ alertMsg('저장할 사진이나 제외 목록이 없어요'); return; }
   alertMsg('백업 파일 만드는 중…');
-  const out={app:'speedquiz',v:1,at:new Date().toISOString(),photos:[]};
+  const out={app:'speedquiz',v:1,at:new Date().toISOString(),photos:[],excluded:loadEx()};
   for(const p of photos) out.photos.push(p.blob ? {cat:p.cat,name:p.name,data:await blobToDataURL(p.blob)} : {cat:p.cat,name:p.name,src:p.src});
   const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
   const d=new Date(), stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
@@ -3697,8 +3807,19 @@ $('#pmImport').addEventListener('change',async e=>{
       await PhotoDB.put(rec);
       if(old){ changed++; Object.assign(old, rec); } else { added++; photos.push({id,cat:p.cat,name}); }
     }
+    let exAdded=0;
+    if(j.excluded && typeof j.excluded==='object'){
+      const ex=loadEx();
+      for(const [k,arr] of Object.entries(j.excluded)){
+        if(!DATA[k] || !Array.isArray(arr)) continue;
+        const cur=new Set(ex[k]||[]);
+        for(const r of arr) if(typeof r==='string' && !cur.has(r)){ cur.add(r); exAdded++; }
+        ex[k]=[...cur];
+      }
+      saveEx(ex);
+    }
     await loadPhotos(); pmRender();
-    alertMsg(`백업 불러오기 완료 · 새로 ${added}장 · 바뀐 사진 ${changed}장 · 이미 있어서 건너뜀 ${same}장`+(bad?` · 읽을 수 없음 ${bad}장`:''));
+    alertMsg((exAdded?`제외 목록 ${exAdded}개 합침 · `:'')+`백업 불러오기 완료 · 새로 ${added}장 · 바뀐 사진 ${changed}장 · 이미 있어서 건너뜀 ${same}장`+(bad?` · 읽을 수 없음 ${bad}장`:''));
   }catch(err){ alertMsg('백업 파일을 읽지 못했어요. 스피드 퀴즈에서 저장한 파일인지 확인해 주세요.'); }
 });
 
@@ -3718,7 +3839,7 @@ $('#hOk').addEventListener('click',()=>hostPress('ok'));
 $('#hPass').addEventListener('click',()=>hostPress('pass'));
 /* 키보드가 연결된 경우: Enter = 정답, 스페이스/→ = 패스 */
 document.addEventListener('keydown',e=>{
-  if(!isHostMode || !G || G.ph!=='play' || !$('#photoModal').classList.contains('hidden')) return;
+  if(!isHostMode || !G || G.ph!=='play' || !$('#photoModal').classList.contains('hidden') || !$('#qModal').classList.contains('hidden')) return;
   if(e.key==='Enter'){ e.preventDefault(); hostPress('ok'); }
   else if(e.key===' '||e.key==='ArrowRight'){ e.preventDefault(); hostPress('pass'); }
 });
@@ -3856,9 +3977,10 @@ function remoteState(s, via){
     remoteView('lobby');
     renderCatGrid($('#rCats'), s.cat, k=>{ remoteSend({t:'cat',v:k}); }, s.av||{});
     renderDurGrid($('#rDurs'), s.dur, d=>{ remoteSend({t:'dur',v:d}); });
-    const okS = !(catOf(s.cat).needPhoto && !(s.av&&s.av[s.cat]));
+    const okS = !s.av || (s.av[s.cat]||0) > 0;
     $('#rStart').disabled=!okS;
-    $('#rStart').textContent= okS ? `게임 시작 · ${catOf(s.cat).n} · ${durLabel(s.dur)}` : `아이패드 사진 관리에서 ${catOf(s.cat).n} 사진을 올려 주세요`;
+    $('#rStart').textContent= okS ? `게임 시작 · ${catOf(s.cat).n} · ${durLabel(s.dur)}` :
+      (catOf(s.cat).needPhoto && !(s.av['x_'+s.cat]) ? `아이패드 사진 관리에서 ${catOf(s.cat).n} 사진을 올려 주세요` : `${catOf(s.cat).n}: 문제가 없어요 (아이패드 문제 관리 확인)`);
   } else if(s.ph==='count' || s.ph==='play'){
     remoteView('play');
     const c=catOf(s.cat);
