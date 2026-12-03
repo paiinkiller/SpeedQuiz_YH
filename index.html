@@ -12,6 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700&family=Black+Han+Sans&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
 <style>
 :root{
   --bg:#0d1021; --bg2:#171c38; --card:#1b2142; --card2:#252c55; --line:#323a6b;
@@ -1065,7 +1066,47 @@ kmov: W(`기생충
 귀향
 아이 캔 스피크
 미스터 고
-해적: 바다로 간 산적`),
+해적: 바다로 간 산적
+범죄도시2
+범죄도시3
+범죄도시4
+공조2: 인터내셔날
+귀공자
+거미집
+1947 보스톤
+천박사 퇴마 연구소: 설경의 비밀
+화란
+더 문
+유령
+달짝지근해: 7510
+외계+인 2부
+원더랜드
+행복의 나라
+그녀가 죽었다
+보통의 가족
+아마존 활명수
+히든페이스
+청설
+사랑의 하츄핑
+히트맨2
+어쩔수가없다
+하이파이브
+전지적 독자 시점
+악마가 이사왔다
+보스
+얼굴
+노이즈
+만약에 우리
+왕과 사는 남자
+휴민트
+군체
+호프
+암살자(들)
+살목지
+타짜: 벨제붑의 노래
+눈동자
+와일드 씽
+인턴`),
 fmov: W(`타이타닉
 아바타
 어벤져스
@@ -1265,7 +1306,47 @@ E.T.
 정글북
 101마리 달마시안
 피노키오
-이터널 선샤인`),
+이터널 선샤인
+오디세이
+스파이더맨: 브랜드 뉴 데이
+프로젝트 헤일메리
+토이 스토리 5
+슈퍼 마리오 갤럭시
+마이클
+악마는 프라다를 입는다 2
+호퍼스
+극장판 치이카와: 인어 섬의 비밀
+아바타: 불과 재
+주토피아 2
+극장판 귀멸의 칼날: 무한성편
+극장판 체인소 맨: 레제편
+F1 더 무비
+미션 임파서블: 파이널 레코닝
+쥬라기 월드: 새로운 시작
+판타스틱 4: 새로운 출발
+썬더볼츠*
+캡틴 아메리카: 브레이브 뉴 월드
+릴로 & 스티치
+위키드: 포 굿
+엘리오
+컨저링: 마지막 의식
+28년 후
+마인크래프트 무비
+케이팝 데몬 헌터스
+인사이드 아웃 2
+듄: 파트2
+데드풀과 울버린
+모아나 2
+베놈: 라스트 댄스
+글래디에이터 2
+에이리언: 로물루스
+퓨리오사: 매드맥스 사가
+쿵푸팬더 4
+무파사: 라이온 킹
+트위스터스
+하이큐!! 쓰레기장의 결전
+원 배틀 애프터 어나더
+씨너스: 죄인들`),
 idiom: W(`각골난망
 감언이설
 감지덕지
@@ -2766,7 +2847,7 @@ const SFX = {
 function buzz(ms){ try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} }
 
 function libsReady(){
-  if(typeof Peer==='undefined'){
+  if(typeof Peer==='undefined' && typeof mqtt==='undefined'){
     const n=$('#libErr'); n.classList.remove('hidden');
     n.textContent='연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.';
     return false;
@@ -2851,10 +2932,40 @@ $('#wakeGate').addEventListener('click',async()=>{ audioUnlock(); await Awake.on
 $('#hAwake').addEventListener('click',async()=>{ audioUnlock(); await Awake.on(); });
 
 /* =====================================================================
+   중계 연결 (MQTT)
+   직접 연결(WebRTC)이 통신사 망 때문에 안 될 때를 대비해서, 공개 중계 서버를 통해서도
+   같은 메시지를 주고받아요. 둘 중 되는 쪽으로 자동으로 연결돼요.
+   ===================================================================== */
+const RELAY_URLS = window.SQ_RELAY_URLS || ['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+function makeRelay(code, role, onMsg, onState){
+  const base='speedquiz-v1/'+code.toLowerCase();
+  const subT = role==='host' ? base+'/up' : base+'/down';
+  const pubT = role==='host' ? base+'/down' : base+'/up';
+  const R={ok:false, client:null, idx:0, closed:false, url:''};
+  function start(){
+    if(R.closed || typeof mqtt==='undefined') return;
+    const url=RELAY_URLS[R.idx % RELAY_URLS.length]; R.url=url;
+    let opened=false;
+    const c=mqtt.connect(url,{clientId:'sq_'+role[0]+'_'+Math.random().toString(36).slice(2,10), clean:true, connectTimeout:7000, reconnectPeriod:0, keepalive:20});
+    R.client=c;
+    const fail=()=>{ if(R.client!==c) return; R.ok=false; onState(false); try{ c.end(true); }catch(e){} R.idx++; if(!R.closed) setTimeout(start, opened?1500:800); };
+    const tmo=setTimeout(()=>{ if(!opened) fail(); }, 8000);
+    c.on('connect',()=>{ opened=true; clearTimeout(tmo); c.subscribe(subT,{qos:0},()=>{ R.ok=true; onState(true); }); });
+    c.on('message',(t,buf)=>{ try{ const m=JSON.parse(buf.toString()); if(m && typeof m==='object') onMsg(m); }catch(e){} });
+    c.on('close',fail); c.on('error',fail); c.on('offline',fail);
+  }
+  R.send=m=>{ if(!R.ok||!R.client) return false; try{ R.client.publish(pubT, JSON.stringify(m), {qos:0}); return true; }catch(e){ return false; } };
+  R.close=()=>{ R.closed=true; R.ok=false; try{ R.client && R.client.end(true); }catch(e){} };
+  start();
+  return R;
+}
+
+/* =====================================================================
    HOST (아이패드)
    ===================================================================== */
 let hostNotice='';
 let peer=null, conns=new Set(), G=null, hostCode=null, idRetries=0, isHostMode=false;
+let hRelay=null, relayRemotes=new Map(), p2pRids=new Map();
 let lastTickSec=-1, renderedKey='';
 
 function hostNewState(prev){
@@ -2917,12 +3028,25 @@ function hostInit(){
   if(hostCode.length!==4) hostCode=newCode();
   loadPhotos().then(n=>{ cleanedOnLoad=n||0; if(G.ph==='play'&&!G.deck.length){ G.deck=buildDeck(G.cat); } hostRender(true); });
   hostConnect();
+  store.set('sq.hostCode',hostCode); drawQR();
   hostRender(true);
   setInterval(hostTick,200);
   setInterval(()=>hostBroadcast(),1000);
 }
 
+function hostRelayStart(){
+  if(hRelay && hRelay.code===hostCode) return;
+  try{ hRelay && hRelay.close(); }catch(e){}
+  hRelay=makeRelay(hostCode,'host', m=>{
+    if(m.rid) relayRemotes.set(m.rid, Date.now());
+    if(m.t==='hello'||m.t==='ping'){ if(m.t==='hello'){ hRelay.send(hostSnapshot()); SFX.count(); } updateHostConn(); return; }
+    hostCommand(m);
+  }, ()=>updateHostConn());
+  hRelay.code=hostCode;
+}
 function hostConnect(){
+  hostRelayStart();
+  if(typeof Peer==='undefined'){ updateHostConn(); return; }
   try{ peer && peer.destroy(); }catch(e){}
   conns=new Set();
   setConn('#hDot','#hConn','warn','서버 연결 중…');
@@ -2935,7 +3059,7 @@ function hostConnect(){
   });
   peer.on('connection', conn=>{
     conn.on('open', ()=>{ conns.add(conn); updateHostConn(); hostSend(conn); SFX.count(); });
-    conn.on('data', d=>hostCommand(d));
+    conn.on('data', d=>{ if(d && d.rid) p2pRids.set(d.rid, conn); if(d && d.t==='hello'){ updateHostConn(); return; } hostCommand(d); });
     conn.on('close', ()=>{ conns.delete(conn); updateHostConn(); });
     conn.on('error', ()=>{ conns.delete(conn); updateHostConn(); });
   });
@@ -2948,7 +3072,7 @@ function hostConnect(){
     if(t==='unavailable-id'){
       // 새로고침 직후엔 이전 연결이 잠깐 남아 있어요 → 잠시 후 같은 코드로 재시도, 계속 안 되면 새 코드
       idRetries++;
-      if(idRetries>4){ hostCode=newCode(); idRetries=0; }
+      if(idRetries>4){ hostCode=newCode(); idRetries=0; store.set('sq.hostCode',hostCode); drawQR(); }
       setConn('#hDot','#hConn','warn','코드 준비 중…');
       setTimeout(hostConnect, 2500);
     } else if(t==='network' || t==='server-error' || t==='socket-error' || t==='socket-closed'){
@@ -2961,9 +3085,18 @@ function hostConnect(){
   $('#hCode').textContent=hostCode; $('#hCodeSmall').textContent=hostCode;
 }
 function updateHostConn(){
-  const n=[...conns].filter(c=>c.open).length;
-  if(peer && peer.open) setConn('#hDot','#hConn', n?'on':'warn', n?`리모컨 ${n}대 연결됨`:'리모컨 기다리는 중');
+  const now=Date.now(), ids=new Set();
+  for(const [rid,c] of p2pRids) if(c.open) ids.add(rid);
+  const direct=[...conns].filter(c=>c.open).length;
+  let relayed=0;
+  for(const [rid,t] of relayRemotes){ if(now-t>7000){ relayRemotes.delete(rid); continue; } if(!ids.has(rid)){ relayed++; } }
+  const n=Math.max(direct, ids.size)+relayed;
+  const ready=(peer && peer.open) || (hRelay && hRelay.ok);
+  if(!ready){ setConn('#hDot','#hConn','warn','서버 연결 중…'); return; }
+  const how = n ? (relayed && direct ? ' (직접·중계)' : relayed ? ' (중계)' : ' (직접)') : '';
+  setConn('#hDot','#hConn', n?'on':'warn', n?`리모컨 ${n}대 연결됨${how}`:'리모컨 기다리는 중');
 }
+setInterval(()=>{ if(isHostMode) updateHostConn(); },2000);
 function joinURL(){
   const base = location.href.split('#')[0].split('?')[0];
   return base + '?join=' + hostCode;
@@ -3044,7 +3177,11 @@ function hostSnapshot(){
     res: G.ph==='end' ? G.res : null, av: availCounts(), n:[...conns].filter(c=>c.open).length};
 }
 function hostSend(conn){ try{ if(conn.open) conn.send(hostSnapshot()); }catch(e){} }
-function hostBroadcast(){ if(!G) return; const s=hostSnapshot(); for(const c of conns){ try{ if(c.open) c.send(s); }catch(e){} } }
+function hostBroadcast(){
+  if(!G) return; const s=hostSnapshot();
+  for(const c of conns){ try{ if(c.open) c.send(s); }catch(e){} }
+  if(hRelay && hRelay.ok && relayRemotes.size) hRelay.send(s);
+}
 
 function flash(kind){ const f=$('#flash'); f.className='flash'; void f.offsetWidth; f.className='flash '+kind; }
 
@@ -3611,6 +3748,26 @@ if(!(document.documentElement.requestFullscreen||document.documentElement.webkit
    REMOTE (아이폰)
    ===================================================================== */
 let rPeer=null, rConn=null, rCode=null, S=null, rDeadline=0, rRetryTimer=null, rWanted=false, rLastSeen=0;
+let rRelay=null, rVia='', rP2PSeen=0, rJoinTimer=null;
+const RID = (()=>{ let v=store.sget('sq.rid'); if(!v){ v='r'+Math.random().toString(36).slice(2,9); store.sset('sq.rid',v); } return v; })();
+function remoteRelayStart(){
+  if(rRelay && rRelay.code===rCode) return;
+  try{ rRelay && rRelay.close(); }catch(e){}
+  rRelay=makeRelay(rCode,'remote', m=>{
+    if(m.t!=='s') return;
+    if(rConn && rConn.open && Date.now()-rP2PSeen<3000) return;   // 직접 연결이 잘 되고 있으면 그쪽을 써요
+    remoteState(m,'relay');
+  }, ok=>{ if(ok) rRelay.send({t:'hello',rid:RID}); });
+  rRelay.code=rCode;
+}
+setInterval(()=>{ if(rWanted && rRelay && rRelay.ok && !(rConn && rConn.open && Date.now()-rP2PSeen<3000)) rRelay.send({t:'ping',rid:RID}); },2000);
+function remoteNotFound(){
+  if(S && Date.now()-rLastSeen<6000) return;
+  $('#rJoinBtn').disabled=false; $('#rJoinBtn').textContent='연결하기';
+  setConn('#rDot','#rConn','warn','화면을 찾는 중…');
+  const n=$('#rErr'); n.classList.remove('hidden');
+  n.textContent=`${rCode} 화면을 아직 찾지 못했어요. 아이패드에 보이는 코드가 맞는지, 아이패드 화면이 켜져 있는지 확인해 주세요. (계속 찾고 있어요)`;
+}
 
 function remoteInit(code){
   if(!libsReady()) return;
@@ -3625,10 +3782,16 @@ function remoteView(v){
   for(const k of ['join','lobby','play','end']) $('#r'+k[0].toUpperCase()+k.slice(1)).classList.toggle('hidden', k!==v);
 }
 function remoteJoin(code){
+  const first = !rWanted || rCode!==code;
   rCode=code; rWanted=true; store.set('sq.remoteCode',code);
-  $('#rErr').classList.add('hidden');
-  setConn('#rDot','#rConn','warn','연결 중…');
-  $('#rJoinBtn').disabled=true; $('#rJoinBtn').textContent='연결 중…';
+  if(first){
+    $('#rErr').classList.add('hidden');
+    setConn('#rDot','#rConn','warn','연결 중…');
+    $('#rJoinBtn').disabled=true; $('#rJoinBtn').textContent='연결 중…';
+    clearTimeout(rJoinTimer); rJoinTimer=setTimeout(remoteNotFound, 12000);
+  }
+  remoteRelayStart();
+  if(typeof Peer==='undefined') return;
   if(rPeer && !rPeer.destroyed && rPeer.open){ remoteDial(); return; }
   try{ rPeer && rPeer.destroy(); }catch(e){}
   rPeer=new Peer(PEER_OPTS);
@@ -3637,12 +3800,8 @@ function remoteJoin(code){
   rPeer.on('error', err=>{
     const t=err&&err.type;
     if(t==='peer-unavailable'){
-      if(S){ remoteRetry(); return; }   // 한 번 연결됐었다면 계속 재시도 (아이패드 새로고침 등)
-      $('#rJoinBtn').disabled=false; $('#rJoinBtn').textContent='연결하기';
-      setConn('#rDot','#rConn','','연결 안 됨');
-      const n=$('#rErr'); n.classList.remove('hidden');
-      n.textContent=`${code} 화면을 찾을 수 없어요. 아이패드에 보이는 코드가 맞는지, 아이패드 화면이 켜져 있는지 확인해 주세요.`;
-      remoteView('join');
+      // 직접 연결로는 못 찾았어요 → 중계 연결이 대신 붙을 수 있으니 조금 뒤에 다시 시도만 해요
+      clearTimeout(rRetryTimer); rRetryTimer=setTimeout(()=>{ rRetryTimer=null; if(rWanted) remoteDial(); }, S?4000:8000);
     } else if(t==='network'||t==='server-error'||t==='socket-error'||t==='socket-closed'){
       setConn('#rDot','#rConn','warn','인터넷 연결 확인 중…');
       remoteRetry(true);
@@ -3658,17 +3817,16 @@ function remoteDial(){
   rConn=conn;
   conn.on('open', ()=>{
     if(conn!==rConn) return;
-    clearTimeout(rRetryTimer); rRetryTimer=null; rLastSeen=Date.now();
-    setConn('#rDot','#rConn','on','연결됨 · '+rCode);
-    conn.send({t:'hello'});
+    clearTimeout(rRetryTimer); rRetryTimer=null;
+    conn.send({t:'hello',rid:RID});
   });
-  conn.on('data', d=>{ if(conn===rConn && d && d.t==='s') remoteState(d); });
+  conn.on('data', d=>{ if(conn===rConn && d && d.t==='s'){ rP2PSeen=Date.now(); remoteState(d,'p2p'); } });
   conn.on('close', ()=>{ if(conn===rConn) remoteRetry(); });
   conn.on('error', ()=>{ if(conn===rConn) remoteRetry(); });
 }
 function remoteRetry(full){
   if(!rWanted) return;
-  setConn('#rDot','#rConn','warn','다시 연결 중…');
+  if(!(rRelay && rRelay.ok && Date.now()-rLastSeen<4000)) setConn('#rDot','#rConn','warn','다시 연결 중…');
   clearTimeout(rRetryTimer);
   rRetryTimer=setTimeout(()=>{
     rRetryTimer=null;
@@ -3679,12 +3837,18 @@ function remoteRetry(full){
   }, 2000);
 }
 function remoteSend(cmd){
+  cmd=Object.assign({rid:RID},cmd);
+  if(rConn && rConn.open && Date.now()-rP2PSeen<4000){ try{ rConn.send(cmd); return true; }catch(e){} }
+  if(rRelay && rRelay.ok) return rRelay.send(cmd);
   if(rConn && rConn.open){ try{ rConn.send(cmd); return true; }catch(e){} }
   return false;
 }
 let prevPh='';
-function remoteState(s){
+function remoteState(s, via){
   S=s; rLastSeen=Date.now();
+  clearTimeout(rJoinTimer); $('#rErr').classList.add('hidden');
+  if(via && via!==rVia){ rVia=via; }
+  setConn('#rDot','#rConn','on',`연결됨 · ${rCode} ${rVia==='relay'?'(중계)':'(직접)'}`);
   rDeadline = s.ph==='play' ? Date.now()+s.rem : 0;
   $('#rJoinBtn').disabled=false; $('#rJoinBtn').textContent='연결하기';
   if(s.ph!==prevPh){ prevPh=s.ph; keepAwake(s.ph==='play'||s.ph==='count'); }
@@ -3728,7 +3892,7 @@ function remoteTimerUI(){
 setInterval(()=>{
   remoteTimerUI();
   // 4초 넘게 소식이 없으면 끊긴 것으로 보고 재연결
-  if(rWanted && S && rConn && Date.now()-rLastSeen>4000 && !rRetryTimer) remoteRetry();
+  if(rWanted && S && Date.now()-rLastSeen>5000 && !rRetryTimer){ remoteRetry(); if(rRelay && !rRelay.ok) setConn('#rDot','#rConn','warn','다시 연결 중…'); }
 },250);
 
 let lastPress=0;
@@ -3755,9 +3919,9 @@ $('#rJoinBtn').addEventListener('click',()=>{
 $('#rCode').addEventListener('input',e=>{ e.target.value=cleanCode(e.target.value); });
 $('#rCode').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#rJoinBtn').click(); });
 $('#rLeave').addEventListener('click',()=>{
-  rWanted=false; clearTimeout(rRetryTimer); S=null; prevPh='';
-  try{ rConn&&rConn.close(); }catch(e){} try{ rPeer&&rPeer.destroy(); }catch(e){}
-  rConn=null; rPeer=null; keepAwake(false);
+  rWanted=false; clearTimeout(rRetryTimer); clearTimeout(rJoinTimer); S=null; prevPh=''; rVia='';
+  try{ rConn&&rConn.close(); }catch(e){} try{ rPeer&&rPeer.destroy(); }catch(e){} try{ rRelay&&rRelay.close(); }catch(e){}
+  rConn=null; rPeer=null; rRelay=null; keepAwake(false);
   setConn('#rDot','#rConn','','연결 안 됨');
   $('#rJoinBtn').disabled=false; $('#rJoinBtn').textContent='연결하기';
   history.replaceState(null,'',location.pathname);
