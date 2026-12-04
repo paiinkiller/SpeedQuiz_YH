@@ -107,6 +107,11 @@ input:focus,select:focus{border-color:var(--accent)}
 .h-ctrl button:disabled{opacity:.25}
 .h-exit{padding:8px 12px;font-size:14px}
 .h-exit.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
+.diag{position:fixed;top:56px;left:12px;z-index:60;width:min(360px,calc(100vw - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:var(--shadow);font-size:14px}
+.diag .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.diag .row span:last-child{font-weight:700;text-align:right}
+.diag .ok{color:var(--ok)} .diag .bad{color:var(--danger)} .diag .mid{color:var(--pass)}
+.diag .tip{margin-top:8px;color:var(--muted);font-size:13px;line-height:1.5}
 .flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:30}
 .flash.ok{background:radial-gradient(circle,rgba(47,210,127,.0),rgba(47,210,127,.45));animation:fl .45s}
 .flash.pass{background:radial-gradient(circle,rgba(255,159,67,.0),rgba(255,159,67,.4));animation:fl .45s}
@@ -212,11 +217,12 @@ input:focus,select:focus{border-color:var(--accent)}
 <!-- ============ HOST ============ -->
 <section id="host" class="screen hidden">
   <div class="h-top">
-    <span class="chip"><span class="dot" id="hDot"></span><span id="hConn">준비 중…</span></span>
+    <button class="chip" id="hConnChip" style="cursor:pointer"><span class="dot" id="hDot"></span><span id="hConn">준비 중…</span> ⓘ</button>
     <span class="chip" id="hCodeChip">코드 <b id="hCodeSmall">----</b></span>
     <span class="chip" id="hAwake"><span class="dot" id="hAwakeDot"></span><span id="hAwakeTxt">화면 켜짐 확인 중</span></span>
     <div class="spacer"></div>
     <button class="ghost" id="hFull" style="padding:8px 12px">⛶ 전체화면</button>
+    <button class="ghost h-exit hidden" id="hFinish">⏹ 끝내기</button>
     <button class="ghost h-exit hidden" id="hExit">나가기</button>
   </div>
 
@@ -366,7 +372,7 @@ input:focus,select:focus{border-color:var(--accent)}
 <!-- ============ REMOTE ============ -->
 <section id="remote" class="screen hidden">
   <div class="r-head">
-    <span class="chip"><span class="dot" id="rDot"></span><span id="rConn">연결 안 됨</span></span>
+    <button class="chip" id="rConnChip" style="cursor:pointer"><span class="dot" id="rDot"></span><span id="rConn">연결 안 됨</span> ⓘ</button>
     <div class="spacer"></div>
     <button class="ghost" id="rLeave" style="padding:8px 12px;font-size:14px">나가기</button>
   </div>
@@ -392,7 +398,7 @@ input:focus,select:focus{border-color:var(--accent)}
 
   <div id="rPlay" class="hidden" style="flex:1;display:flex;flex-direction:column;gap:12px">
     <div class="r-sub">
-      <div><div class="muted" style="font-size:12px;font-weight:700">남은 시간</div><div class="r-timer" id="rTimer">0</div></div>
+      <div><div class="muted" style="font-size:12px;font-weight:700" id="rTimeLbl">남은 시간</div><div class="r-timer" id="rTimer">0</div></div>
       <div style="text-align:center" class="muted" id="rCat"></div>
       <div style="text-align:right"><div class="muted" style="font-size:12px;font-weight:700">정답</div><div class="r-score" id="rScore">0</div></div>
     </div>
@@ -419,6 +425,7 @@ input:focus,select:focus{border-color:var(--accent)}
   </div>
 </section>
 
+<div class="diag hidden" id="diag"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">📡 연결 상태</b><button class="ghost" id="diagClose" style="padding:4px 10px;font-size:13px">닫기</button></div><div id="diagBody"></div><button class="ghost" id="diagRetry" style="margin-top:10px;width:100%;padding:8px;font-size:14px">🔄 다시 연결하기</button></div>
 <div class="flash" id="flash"></div>
 
 <script>
@@ -459,7 +466,7 @@ const CATS = [
   {k:'tv', n:'드라마·예능', e:'📺'},
   {k:'all',    n:'전체 섞기', e:'🎲'},
 ];
-const DURS = [60,100,120,180];
+const DURS = [60,120,180,0];   // 0 = 무제한
 const W = s => s.trim().split(/\s*\n\s*/).filter(Boolean);
 /* 국기 그림: flag-icons (MIT 라이선스) · 인터넷이 안 되면 이모지 국기로 대신 보여줘요 */
 const FLAG_URL = code => `https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/${code}.svg`;
@@ -5455,7 +5462,14 @@ const PHOTO_CATS = CATS.filter(c=>c.photo);
    ===================================================================== */
 const $ = s => document.querySelector(s);
 const PREFIX = 'speedquiz-v1-';
-const PEER_OPTS = Object.assign({debug:0}, window.SQ_PEER_OPTS||{});
+const PEER_OPTS = (()=>{
+  const o={debug:0};
+  try{
+    const def=(window.peerjs && window.peerjs.util && window.peerjs.util.defaultConfig) || {iceServers:[]};
+    o.config={...def, iceServers:[...(def.iceServers||[]), {urls:['stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}]};
+  }catch(e){}
+  return Object.assign(o, window.SQ_PEER_OPTS||{});
+})();
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const store = {
   get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
@@ -5478,6 +5492,7 @@ function el(tag, attrs={}, ...kids){
   for(const c of kids.flat()) if(c!=null&&c!==false) e.append(c.nodeType?c:document.createTextNode(String(c)));
   return e;
 }
+function fmtElapsed(ms){ const s=Math.max(0,Math.floor(ms/1000)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
 function fmtTime(ms){
   const s=Math.max(0,Math.ceil(ms/1000));
   return s>=60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : String(s);
@@ -5692,7 +5707,7 @@ let hRelay=null, relayRemotes=new Map(), p2pRids=new Map();
 let lastTickSec=-1, renderedKey='';
 
 function hostNewState(prev){
-  return {ph:'lobby', cat:prev?prev.cat:(store.get('sq.cat')||'animal'), dur:prev?prev.dur:Number(store.get('sq.dur')||60),
+  return {ph:'lobby', cat:prev?prev.cat:(store.get('sq.cat')||'animal'), dur:prev?prev.dur:(v=>DURS.includes(v)?v:60)(Number(store.get('sq.dur')??60)),
     deck:[], i:0, score:0, res:[], endAt:0, cntAt:0, startedAt:0,
     mime: prev ? !!prev.mime : store.get('sq.mime')==='1', cho: prev ? !!prev.cho : store.get('sq.cho')==='1'};
 }
@@ -5918,8 +5933,9 @@ function hostTick(){
   if(G.ph==='count'){
     const s=Math.ceil((G.cntAt-now)/1000);
     if(s!==lastTickSec && s>0){ lastTickSec=s; if(s<3) SFX.count(); hostRender(true); }
-    if(now>=G.cntAt){ G.ph='play'; G.startedAt=now; G.endAt=now+G.dur*1000; lastTickSec=-1; SFX.go(); hostSave(); hostRender(true); hostBroadcast(); }
+    if(now>=G.cntAt){ G.ph='play'; G.startedAt=now; G.endAt=G.dur?now+G.dur*1000:0; lastTickSec=-1; SFX.go(); hostSave(); hostRender(true); hostBroadcast(); }
   } else if(G.ph==='play'){
+    if(!G.dur){ hostTimerUI(); return; }   // 무제한: 끝내기를 누를 때까지
     const rem=G.endAt-now, s=Math.ceil(rem/1000);
     if(s<=10 && s>0 && s!==lastTickSec){ lastTickSec=s; SFX.tick(); }
     if(rem<=0){ hostFinish(); hostSave(); hostRender(); hostBroadcast(); return; }
@@ -5931,7 +5947,8 @@ function hostSnapshot(){
   const now=Date.now();
   return {t:'s', ph:G.ph, cat:G.cat, dur:G.dur, mime:!!G.mime, cho:!!G.cho, score:G.score,
     cur: (G.ph==='play'&&it) ? {w:it.w, a:ansOf(it), c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
-    rem: G.ph==='play' ? Math.max(0,G.endAt-now) : 0,
+    rem: G.ph==='play' && G.dur ? Math.max(0,G.endAt-now) : 0,
+    el: G.ph==='play' && !G.dur ? now-G.startedAt : 0,
     cnt: G.ph==='count' ? Math.max(0,G.cntAt-now) : 0,
     res: G.ph==='end' ? G.res : null, av: availCounts(), n:[...conns].filter(c=>c.open).length};
 }
@@ -5975,9 +5992,9 @@ function renderModes(box, st, send){
 }
 function renderDurGrid(box, sel, onPick){
   box.textContent='';
-  for(const d of DURS) box.append(el('button',{class:'dur'+(d===sel?' sel':''),onclick:()=>onPick(d),text:d===60?'1분':d===100?'100초':d===120?'2분':'3분'}));
+  for(const d of DURS) box.append(el('button',{class:'dur'+(d===sel?' sel':''),onclick:()=>onPick(d),text:durLabel(d)}));
 }
-function durLabel(d){ return d===60?'1분':d===100?'100초':d===120?'2분':d===180?'3분':d+'초'; }
+function durLabel(d){ return d===0?'∞ 무제한':d===60?'1분':d===120?'2분':d===180?'3분':d+'초'; }
 
 function hostRender(force){
   if(!G) return;
@@ -5986,6 +6003,7 @@ function hostRender(force){
   $('#hEnd').classList.toggle('hidden', G.ph!=='end');
   $('#hCodeChip').classList.toggle('hidden', G.ph==='lobby');
   $('#hExit').classList.toggle('hidden', G.ph==='lobby');
+  $('#hFinish').classList.toggle('hidden', G.ph!=='play');
   const canAns = G.ph==='play';
   $('#hOk').disabled=!canAns; $('#hPass').disabled=!canAns;
 
@@ -6011,7 +6029,7 @@ function hostRender(force){
         renderedKey=key; stage.textContent='';
         stage.append(el('div',{style:'text-align:center'}, el('div',{class:'count',text:s}), el('div',{class:'ready-msg',text: G.cho ? '초성을 보고 다 같이 맞혀요!' : G.mime ? '🙊 말하면 안 돼요! 몸짓으로만 설명해요' : '설명하는 사람은 화면 앞에 서 주세요!'})));
       }
-      $('#hTimer').textContent=fmtTime(G.dur*1000); $('#hTimer').classList.remove('low');
+      $('#hTimer').textContent=G.dur?fmtTime(G.dur*1000):'∞'; $('#hTimer').classList.remove('low');
       $('#hBar').style.width='100%'; $('#hBar').classList.remove('low');
     } else {
       const it=curItem();
@@ -6052,6 +6070,10 @@ function hostRender(force){
 }
 function hostTimerUI(){
   if(G.ph!=='play') return;
+  if(!G.dur){   // 무제한: 지난 시간 표시
+    const t=$('#hTimer'); t.textContent=fmtElapsed(Date.now()-G.startedAt); t.classList.remove('low');
+    $('#hBar').style.width='100%'; $('#hBar').classList.remove('low'); return;
+  }
   const rem=Math.max(0,G.endAt-Date.now());
   const t=$('#hTimer'); t.textContent=fmtTime(rem); const low=rem<=10000; t.classList.toggle('low',low);
   const b=$('#hBar'); b.style.width=(rem/(G.dur*1000)*100)+'%'; b.classList.toggle('low',low);
@@ -6562,6 +6584,12 @@ function hostPress(kind){
   hostCommand({t:kind, id:'h'+G.i+':'+G.res.length});
 }
 $('#hOk').addEventListener('click',()=>hostPress('ok'));
+let finArm=0;
+$('#hFinish').addEventListener('click',()=>{
+  const b=$('#hFinish');
+  if(Date.now()-finArm>3000){ finArm=Date.now(); b.textContent='한 번 더 누르면 결과 보기'; b.classList.add('armed'); setTimeout(()=>{ b.textContent='⏹ 끝내기'; b.classList.remove('armed'); },3000); return; }
+  finArm=0; b.textContent='⏹ 끝내기'; b.classList.remove('armed'); hostCommand({t:'stop'});
+});
 $('#hPass').addEventListener('click',()=>hostPress('pass'));
 /* 키보드가 연결된 경우: Enter = 정답, 스페이스/→ = 패스 */
 document.addEventListener('keydown',e=>{
@@ -6595,7 +6623,7 @@ if(!(document.documentElement.requestFullscreen||document.documentElement.webkit
    REMOTE (아이폰)
    ===================================================================== */
 let rPeer=null, rConn=null, rCode=null, S=null, rDeadline=0, rRetryTimer=null, rWanted=false, rLastSeen=0;
-let rRelay=null, rVia='', rP2PSeen=0, rJoinTimer=null;
+let rRelay=null, rVia='', rP2PSeen=0, rJoinTimer=null, rStartedAt=0;
 const RID = (()=>{ let v=store.sget('sq.rid'); if(!v){ v='r'+Math.random().toString(36).slice(2,9); store.sset('sq.rid',v); } return v; })();
 function remoteRelayStart(){
   if(rRelay && rRelay.code===rCode) return;
@@ -6657,20 +6685,38 @@ function remoteJoin(code){
     }
   });
 }
+let p2pState='대기', p2pTries=0, p2pLastTry=0, p2pTimer=null;
 function remoteDial(){
-  if(!rWanted) return;
+  if(!rWanted || !rPeer || rPeer.destroyed) return;
   try{ rConn && rConn.close(); }catch(e){}
   const conn=rPeer.connect(PREFIX+rCode.toLowerCase(), {reliable:true});
-  rConn=conn;
+  rConn=conn; p2pTries++; p2pLastTry=Date.now(); p2pState='시도 중';
+  clearTimeout(p2pTimer);
+  p2pTimer=setTimeout(()=>{ if(conn===rConn && !conn.open){ p2pState='실패 (응답 없음)'; try{ conn.close(); }catch(e){} } }, 12000);
+  conn.on('iceStateChanged', st=>{ if(conn!==rConn) return; if(st==='failed') p2pState='실패 (같은 네트워크로 못 찾음)'; else if(st==='checking') p2pState='시도 중 (경로 찾는 중)'; });
   conn.on('open', ()=>{
     if(conn!==rConn) return;
-    clearTimeout(rRetryTimer); rRetryTimer=null;
+    clearTimeout(rRetryTimer); rRetryTimer=null; clearTimeout(p2pTimer);
+    p2pState='연결됨'; p2pTries=0;
     conn.send({t:'hello',rid:RID});
   });
   conn.on('data', d=>{ if(conn===rConn && d && d.t==='s'){ rP2PSeen=Date.now(); remoteState(d,'p2p'); } });
-  conn.on('close', ()=>{ if(conn===rConn) remoteRetry(); });
-  conn.on('error', ()=>{ if(conn===rConn) remoteRetry(); });
+  conn.on('close', ()=>{ if(conn!==rConn) return; if(p2pState==='연결됨') p2pState='끊김'; if(!(rRelay && rRelay.ok)) remoteRetry(); });
+  conn.on('error', ()=>{ if(conn!==rConn) return; if(!/실패/.test(p2pState)) p2pState='실패'; if(!(rRelay && rRelay.ok)) remoteRetry(); });
 }
+/* 중계로 연결돼 있으면 뒤에서 직접 연결(와이파이)을 계속 다시 시도해요. 붙으면 자동으로 직접 연결로 바뀌어요. */
+setInterval(()=>{
+  if(!rWanted || !rCode || typeof Peer==='undefined') return;
+  const now=Date.now();
+  const p2pOk = rConn && rConn.open && now-rP2PSeen<4000;
+  if(p2pOk) return;
+  if(rConn && !rConn.open && now-p2pLastTry<12000) return;          // 지금 시도 중
+  const wait = Math.min(30000, 5000 + p2pTries*5000);              // 5초, 10초 … 최대 30초 간격
+  if(now-p2pLastTry < wait) return;
+  if(!rPeer || rPeer.destroyed){ remoteJoin(rCode); return; }
+  if(rPeer.disconnected){ try{ rPeer.reconnect(); }catch(e){} p2pLastTry=now; return; }
+  if(rPeer.open) remoteDial();
+},1000);
 function remoteRetry(full){
   if(!rWanted) return;
   if(!(rRelay && rRelay.ok && Date.now()-rLastSeen<4000)) setConn('#rDot','#rConn','warn','다시 연결 중…');
@@ -6697,6 +6743,8 @@ function remoteState(s, via){
   if(via && via!==rVia){ rVia=via; }
   setConn('#rDot','#rConn','on',`연결됨 · ${rCode} ${rVia==='relay'?'(중계)':'(직접)'}`);
   rDeadline = s.ph==='play' ? Date.now()+s.rem : 0;
+  rStartedAt = s.ph==='play' && !s.dur ? Date.now()-(s.el||0) : 0;
+  if($('#rTimeLbl')) $('#rTimeLbl').textContent = s.dur ? '남은 시간' : '지난 시간';
   $('#rJoinBtn').disabled=false; $('#rJoinBtn').textContent='연결하기';
   if(s.ph!==prevPh){ prevPh=s.ph; keepAwake(s.ph==='play'||s.ph==='count'); }
   if(s.ph==='lobby'){
@@ -6718,7 +6766,8 @@ function remoteState(s, via){
     if(s.ph==='count'){
       $('#rAnsLbl').textContent= s.cho ? '곧 시작해요 · 초성 모드' : s.mime ? '곧 시작해요 · 몸으로 말해요' : '곧 시작해요';
       $('#rAnswer').textContent=Math.max(1,Math.ceil(s.cnt/1000));
-      $('#rTimer').textContent=fmtTime(s.dur*1000);
+      $('#rTimer').textContent=s.dur?fmtTime(s.dur*1000):'∞';
+      $('#rTimeLbl').textContent=s.dur?'남은 시간':'지난 시간';
     } else if(s.cur){
       const cc=catOf(s.cur.c);
       $('#rAnsLbl').textContent = s.cur.ph ? '정답 · 화면에는 사진이 보여요' : (s.cat==='all' ? '정답 · '+cc.n : '정답');
@@ -6735,6 +6784,7 @@ function remoteState(s, via){
 }
 function remoteTimerUI(){
   if(!S || S.ph!=='play') return;
+  if(!S.dur){ const t=$('#rTimer'); t.textContent=fmtElapsed(Date.now()-rStartedAt); t.classList.remove('low'); return; }
   const rem=Math.max(0,rDeadline-Date.now());
   const t=$('#rTimer'); t.textContent=fmtTime(rem); t.classList.toggle('low',rem<=10000);
 }
@@ -6775,6 +6825,58 @@ $('#rLeave').addEventListener('click',()=>{
   $('#rJoinBtn').disabled=false; $('#rJoinBtn').textContent='연결하기';
   history.replaceState(null,'',location.pathname);
   show('start'); store.del('sq.mode');
+});
+
+/* =====================================================================
+   연결 상태 보기 (연결 표시를 누르면 열려요)
+   ===================================================================== */
+function diagRows(){
+  const st=(ok,txt)=>({c: ok===true?'ok':ok===false?'bad':ok==='info'?'':'mid', t:txt});
+  const rows=[], now=Date.now();
+  if(isHostMode){
+    const direct=[...conns].filter(c=>c.open).length;
+    let relayed=0; for(const t of relayRemotes.values()) if(now-t<7000) relayed++;
+    rows.push(['역할', st('info','화면 (아이패드)')], ['코드', st('info',hostCode||'-')]);
+    rows.push(['직접 연결 서버', typeof Peer==='undefined' ? st(false,'불러오지 못함') : st(!!(peer&&peer.open), peer&&peer.open?'연결됨':'연결 안 됨')]);
+    rows.push(['직접 연결된 리모컨', st(direct>0?true:null, direct+'대')]);
+    rows.push(['중계 서버', typeof mqtt==='undefined' ? st(false,'불러오지 못함') : st(!!(hRelay&&hRelay.ok), hRelay&&hRelay.ok?'연결됨 · '+hRelay.url.replace(/^wss?:\/\//,'').split(/[:/]/)[0]:'연결 안 됨')]);
+    rows.push(['중계로 연결된 리모컨', st(relayed>0?true:null, relayed+'대')]);
+    rows.push(['인터넷', st(navigator.onLine, navigator.onLine?'연결됨':'끊김')]);
+    const tip = !navigator.onLine ? '아이패드가 인터넷에 연결돼 있지 않아요.' :
+      (!(peer&&peer.open) && !(hRelay&&hRelay.ok)) ? '두 서버 모두 연결이 안 돼요. 와이파이를 확인하고 다시 연결하기를 눌러 주세요.' :
+      (direct+relayed===0) ? '리모컨이 아직 없어요. 아이폰에서 QR을 찍거나 코드 '+hostCode+'를 입력해 주세요.' : '정상이에요.';
+    return {rows, tip};
+  }
+  const p2pOk = !!(rConn && rConn.open && now-rP2PSeen<4000);
+  rows.push(['역할', st('info','리모컨 (아이폰)')], ['코드', st('info',rCode||'-')]);
+  rows.push(['직접 연결 서버', typeof Peer==='undefined' ? st(false,'불러오지 못함') : st(!!(rPeer&&rPeer.open), rPeer&&rPeer.open?'연결됨':'연결 안 됨')]);
+  rows.push(['아이패드와 직접 연결', st(p2pOk?true:(/시도/.test(p2pState)?null:false), p2pOk?'연결됨':p2pState+(p2pTries>1?` · ${p2pTries}번째`:''))]);
+  rows.push(['중계 서버', typeof mqtt==='undefined' ? st(false,'불러오지 못함') : st(!!(rRelay&&rRelay.ok), rRelay&&rRelay.ok?'연결됨 · '+rRelay.url.replace(/^wss?:\/\//,'').split(/[:/]/)[0]:'연결 안 됨')]);
+  rows.push(['지금 쓰는 길', st(S&&now-rLastSeen<5000?true:false, S&&now-rLastSeen<5000 ? (rVia==='relay'?'중계':'직접') : '없음')]);
+  rows.push(['마지막 신호', st(S? (now-rLastSeen<5000):false, S ? Math.round((now-rLastSeen)/1000)+'초 전' : '받은 적 없음')]);
+  rows.push(['인터넷', st(navigator.onLine, navigator.onLine?'연결됨':'끊김')]);
+  const tip = !navigator.onLine ? '아이폰이 인터넷에 연결돼 있지 않아요.' :
+    !S && rRelay && rRelay.ok ? '중계 서버에는 붙었는데 아이패드가 답이 없어요. 코드가 맞는지, 아이패드 화면이 켜져 있는지 확인해 주세요.' :
+    !S ? '아직 아이패드를 못 찾았어요. 아이패드 화면의 코드와 같은지 확인해 주세요.' :
+    now-rLastSeen>=5000 ? '신호가 끊겼어요. 다시 연결하기를 눌러 보세요. 아이패드가 잠들었을 수도 있어요.' :
+    rVia==='relay' ? (p2pTries>=3 ? '같은 와이파이인데도 직접 연결이 계속 실패하면 공유기의 "AP 격리"·게스트 와이파이 설정 때문일 수 있어요. 일반(게스트 아님) 와이파이에, 두 기기 모두 같은 2.4GHz 또는 5GHz에 연결해 보세요. 중계로도 게임은 문제없이 돼요.' : '중계로 연결돼 있어요. 뒤에서 직접 연결(와이파이)을 계속 시도하고 있고, 붙으면 자동으로 바뀌어요.') : '정상이에요. (직접 연결 · 가장 빠름)';
+  return {rows, tip};
+}
+let diagTimer=null;
+function diagRender(){
+  const {rows,tip}=diagRows(), body=$('#diagBody'); body.textContent='';
+  for(const [k,v] of rows) body.append(el('div',{class:'row'}, el('span',{text:k}), el('span',{class:v.c,text:v.t})));
+  body.append(el('div',{class:'tip',text:'💡 '+tip}));
+}
+function diagOpen(){ $('#diag').classList.remove('hidden'); diagRender(); clearInterval(diagTimer); diagTimer=setInterval(diagRender,1000); }
+function diagClose(){ $('#diag').classList.add('hidden'); clearInterval(diagTimer); }
+$('#hConnChip').addEventListener('click',()=>$('#diag').classList.contains('hidden')?diagOpen():diagClose());
+$('#rConnChip').addEventListener('click',()=>$('#diag').classList.contains('hidden')?diagOpen():diagClose());
+$('#diagClose').addEventListener('click',diagClose);
+$('#diagRetry').addEventListener('click',()=>{
+  if(isHostMode){ try{ hRelay&&hRelay.close(); }catch(e){} hRelay=null; hostConnect(); }
+  else if(rCode){ try{ rRelay&&rRelay.close(); }catch(e){} rRelay=null; try{ rPeer&&rPeer.destroy(); }catch(e){} rPeer=null; rConn=null; remoteJoin(rCode); }
+  diagRender();
 });
 
 /* =====================================================================
