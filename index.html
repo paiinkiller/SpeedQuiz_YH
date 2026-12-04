@@ -351,7 +351,7 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="pm-sec">
       <h4>올린 사진</h4>
       <div class="photos" id="pmList" style="margin-top:0"></div>
-      <label class="toggle"><input type="checkbox" id="pmAuto"> 🦖 공룡은 올린 사진이 없으면 <b>위키백과 사진을 자동으로</b> 보여주기</label>
+      <label class="toggle"><input type="checkbox" id="pmAuto"> 🦖 공룡·🐯 동물·🗼 세계 명소·🪐 우주는 올린 사진이 없으면 <b>위키백과 사진을 자동으로</b> 보여주기</label>
       <label class="toggle"><input type="checkbox" id="pmOnly"> 인물·영화 카테고리에서도 <b>사진 있는 문제만</b> 내기 <span class="muted" style="font-size:13px">(엠블럼·로고는 항상 사진 있는 것만)</span></label>
     </div>
 
@@ -436,7 +436,7 @@ input:focus,select:focus{border-color:var(--accent)}
    문제 데이터
    ===================================================================== */
 const CATS = [
-  {k:'animal', n:'동물', e:'🐯'},
+  {k:'animal', n:'동물', e:'🐯', photo:true, autoWiki:true, wikiHint:'동물'},
   {k:'food',   n:'음식', e:'🍜'},
   {k:'prov',   n:'속담', e:'📜'},
   {k:'idiom',  n:'사자성어', e:'🧩'},
@@ -460,9 +460,9 @@ const CATS = [
   {k:'ono', n:'의성어·의태어', e:'🔊'},
   {k:'dino', n:'공룡·고생물', e:'🦖', photo:true, autoWiki:true},
   {k:'tale', n:'동화', e:'📚'},
-  {k:'space', n:'우주·별자리', e:'🪐'},
+  {k:'space', n:'우주·별자리', e:'🪐', photo:true, autoWiki:true, wikiAfter:['행성','천체']},
   {k:'hist', n:'한국사 인물', e:'🏯'},
-  {k:'sight', n:'세계 명소', e:'🗼'},
+  {k:'sight', n:'세계 명소', e:'🗼', photo:true, autoWiki:true},
   {k:'city', n:'세계 도시', e:'🌏'},
   {k:'korea', n:'국내 여행지', e:'🗺️'},
   {k:'tv', n:'드라마·예능', e:'📺'},
@@ -475,19 +475,29 @@ const FLAG_URL = code => `https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x
 /* 위키백과 대표 사진 자동으로 불러오기 (공룡) — 위키백과 문서의 자유 이용 사진만 나와요 */
 const autoImg = new Map();   // 이름 → {url} | {none:true} | Promise
 function autoWikiOn(){ return store.get('sq.autoWiki')!=='0'; }
-function wikiLeadImage(name){
-  if(autoImg.has(name)){ const v=autoImg.get(name); return v instanceof Promise ? v : Promise.resolve(v); }
-  let cached=null; try{ cached=JSON.parse(store.get('sq.wimg.'+name)||'null'); }catch(e){}
-  if(cached){ autoImg.set(name,cached); return Promise.resolve(cached); }
-  const u='https://ko.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',prop:'pageimages',piprop:'thumbnail',pithumbsize:'960',redirects:'1',titles:name});
-  const pr=fetch(u).then(r=>r.json()).then(j=>{
-    const pg=j.query&&j.query.pages&&j.query.pages[0];
-    const v = pg && pg.thumbnail ? {url:pg.thumbnail.source} : {none:true};
-    autoImg.set(name,v); store.set('sq.wimg.'+name, JSON.stringify(v)); return v;
-  }).catch(()=>{ autoImg.delete(name); return {none:true}; });
-  autoImg.set(name,pr); return pr;
+async function wikiTry(title){
+  const u='https://ko.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',prop:'pageimages|pageprops',ppprop:'disambiguation',piprop:'thumbnail',pithumbsize:'960',redirects:'1',titles:title});
+  const j=await (await fetch(u)).json();
+  const pg=j.query&&j.query.pages&&j.query.pages[0];
+  if(!pg || pg.missing || (pg.pageprops && 'disambiguation' in pg.pageprops)) return null;   // 없는 문서·동음이의 문서는 건너뛰어요
+  return pg.thumbnail ? pg.thumbnail.source : null;
 }
-function preloadAuto(it){ if(it && catOf(it.c).autoWiki && autoWikiOn() && !photoFor(it.c,it.w)) wikiLeadImage(it.w).then(v=>{ if(v.url){ const im=new Image(); im.src=v.url; } }); }
+function wikiLeadImage(name, cat){
+  const key=(cat||'')+'|'+name;
+  if(autoImg.has(key)){ const v=autoImg.get(key); return v instanceof Promise ? v : Promise.resolve(v); }
+  let cached=null; try{ cached=JSON.parse(store.get('sq.wimg.'+key)||'null'); }catch(e){}
+  if(cached){ autoImg.set(key,cached); return Promise.resolve(cached); }
+  const hint=cat && catOf(cat).wikiHint;
+  const after=(cat && catOf(cat).wikiAfter)||[];
+  const tries = hint ? [`${name} (${hint})`, name] : [name, ...after.map(h=>`${name} (${h})`)];   // 예: "말" → "말 (동물)" 먼저, "수성"이 동음이의면 "수성 (행성)"
+  const pr=(async()=>{
+    for(const t of tries){ const url=await wikiTry(t); if(url) return {url}; }
+    return {none:true};
+  })().then(v=>{ autoImg.set(key,v); store.set('sq.wimg.'+key, JSON.stringify(v)); return v; })
+   .catch(()=>{ autoImg.delete(key); return {none:true}; });
+  autoImg.set(key,pr); return pr;
+}
+function preloadAuto(it){ if(it && catOf(it.c).autoWiki && autoWikiOn() && !photoFor(it.c,it.w)) wikiLeadImage(it.w,it.c).then(v=>{ if(v.url){ const im=new Image(); im.src=v.url; } }); }
 const flagEmoji = code => String.fromCodePoint(...[...code.toUpperCase()].map(c=>127397+c.charCodeAt(0)));
 const DATA = {
 animal: W(`강아지
@@ -6087,7 +6097,7 @@ function hostRender(force){
             const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:dispText(it,G.cho)}); wrap.append(w); stage.append(wrap); fitText(w,wrap);
             if(ic.autoWiki && autoWikiOn() && !G.cho){   // 위키 사진이 있으면 글자를 사진으로 바꿔요
               const myKey=renderedKey;
-              wikiLeadImage(it.w).then(v=>{
+              wikiLeadImage(it.w,it.c).then(v=>{
                 if(!v.url || renderedKey!==myKey) return;
                 const img=el('img',{class:'photo',src:v.url,alt:'',referrerpolicy:'no-referrer'});
                 img.onload=()=>{ if(renderedKey===myKey){ w.replaceWith(img); wrap.append(el('div',{class:'credit',text:'사진: 위키백과'})); } };
