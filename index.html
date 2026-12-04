@@ -96,6 +96,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .word{font-family:'Black Han Sans',sans-serif;font-weight:400;text-align:center;line-height:1.15;word-break:keep-all;overflow-wrap:anywhere;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
 .flagimg{height:100%;max-width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
+.credit{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--muted);opacity:.8}
 .photo.logo{background:#fff;padding:min(5vh,40px);max-width:min(100%,720px);max-height:100%}
 .cat small.need{color:var(--pass)}
 .stage-wrap{position:absolute;inset:10px 2vw;display:flex;align-items:center;justify-content:center}
@@ -350,6 +351,7 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="pm-sec">
       <h4>올린 사진</h4>
       <div class="photos" id="pmList" style="margin-top:0"></div>
+      <label class="toggle"><input type="checkbox" id="pmAuto"> 🦖 공룡은 올린 사진이 없으면 <b>위키백과 사진을 자동으로</b> 보여주기</label>
       <label class="toggle"><input type="checkbox" id="pmOnly"> 인물·영화 카테고리에서도 <b>사진 있는 문제만</b> 내기 <span class="muted" style="font-size:13px">(엠블럼·로고는 항상 사진 있는 것만)</span></label>
     </div>
 
@@ -456,7 +458,7 @@ const CATS = [
   {k:'home', n:'생활용품·가전', e:'🏠'},
   {k:'inst', n:'악기', e:'🎵'},
   {k:'ono', n:'의성어·의태어', e:'🔊'},
-  {k:'dino', n:'공룡·고생물', e:'🦖'},
+  {k:'dino', n:'공룡·고생물', e:'🦖', photo:true, autoWiki:true},
   {k:'tale', n:'동화', e:'📚'},
   {k:'space', n:'우주·별자리', e:'🪐'},
   {k:'hist', n:'한국사 인물', e:'🏯'},
@@ -470,6 +472,22 @@ const DURS = [60,120,180,0];   // 0 = 무제한
 const W = s => s.trim().split(/\s*\n\s*/).filter(Boolean);
 /* 국기 그림: flag-icons (MIT 라이선스) · 인터넷이 안 되면 이모지 국기로 대신 보여줘요 */
 const FLAG_URL = code => `https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/${code}.svg`;
+/* 위키백과 대표 사진 자동으로 불러오기 (공룡) — 위키백과 문서의 자유 이용 사진만 나와요 */
+const autoImg = new Map();   // 이름 → {url} | {none:true} | Promise
+function autoWikiOn(){ return store.get('sq.autoWiki')!=='0'; }
+function wikiLeadImage(name){
+  if(autoImg.has(name)){ const v=autoImg.get(name); return v instanceof Promise ? v : Promise.resolve(v); }
+  let cached=null; try{ cached=JSON.parse(store.get('sq.wimg.'+name)||'null'); }catch(e){}
+  if(cached){ autoImg.set(name,cached); return Promise.resolve(cached); }
+  const u='https://ko.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',prop:'pageimages',piprop:'thumbnail',pithumbsize:'960',redirects:'1',titles:name});
+  const pr=fetch(u).then(r=>r.json()).then(j=>{
+    const pg=j.query&&j.query.pages&&j.query.pages[0];
+    const v = pg && pg.thumbnail ? {url:pg.thumbnail.source} : {none:true};
+    autoImg.set(name,v); store.set('sq.wimg.'+name, JSON.stringify(v)); return v;
+  }).catch(()=>{ autoImg.delete(name); return {none:true}; });
+  autoImg.set(name,pr); return pr;
+}
+function preloadAuto(it){ if(it && catOf(it.c).autoWiki && autoWikiOn() && !photoFor(it.c,it.w)) wikiLeadImage(it.w).then(v=>{ if(v.url){ const im=new Image(); im.src=v.url; } }); }
 const flagEmoji = code => String.fromCodePoint(...[...code.toUpperCase()].map(c=>127397+c.charCodeAt(0)));
 const DATA = {
 animal: W(`강아지
@@ -5688,11 +5706,12 @@ function makeRelay(code, role, onMsg, onState){
     R.client=c;
     const fail=()=>{ if(R.client!==c) return; R.ok=false; onState(false); try{ c.end(true); }catch(e){} R.idx++; if(!R.closed) setTimeout(start, opened?1500:800); };
     const tmo=setTimeout(()=>{ if(!opened) fail(); }, 8000);
-    c.on('connect',()=>{ opened=true; clearTimeout(tmo); c.subscribe(subT,{qos:0},()=>{ R.ok=true; onState(true); }); });
+    c.on('connect',()=>{ opened=true; clearTimeout(tmo); c.subscribe(role==='host'?[subT,base+'/host']:subT,{qos:0},()=>{ R.ok=true; onState(true); }); });
     c.on('message',(t,buf)=>{ try{ const m=JSON.parse(buf.toString()); if(m && typeof m==='object') onMsg(m); }catch(e){} });
     c.on('close',fail); c.on('error',fail); c.on('offline',fail);
   }
   R.send=m=>{ if(!R.ok||!R.client) return false; try{ R.client.publish(pubT, JSON.stringify(m), {qos:0}); return true; }catch(e){ return false; } };
+  R.sendHost=m=>{ if(!R.ok||!R.client) return false; try{ R.client.publish(base+'/host', JSON.stringify(m), {qos:0}); return true; }catch(e){ return false; } };
   R.close=()=>{ R.closed=true; R.ok=false; try{ R.client && R.client.end(true); }catch(e){} };
   start();
   return R;
@@ -5806,14 +5825,30 @@ function hostInit(){
   setInterval(()=>hostBroadcast(),1000);
 }
 
+const HID='h'+Math.random().toString(36).slice(2,10);
+let claimTimer=null, codeOwned=false;
+function changeHostCode(reason){
+  hostCode=newCode(); store.set('sq.hostCode',hostCode); idRetries=0; codeOwned=false;
+  drawQR(); hostConnect();
+}
 function hostRelayStart(){
   if(hRelay && hRelay.code===hostCode) return;
   try{ hRelay && hRelay.close(); }catch(e){}
+  codeOwned=false;
   hRelay=makeRelay(hostCode,'host', m=>{
+    if(m.t==='claim'){ if(m.hid!==HID) hRelay.sendHost({t:'taken', to:m.hid, hid:HID}); return; }      // 이 코드는 내가 쓰는 중
+    if(m.t==='taken'){ if(m.to===HID && !codeOwned){ clearTimeout(claimTimer); changeHostCode('relay'); } return; }  // 이미 다른 화면이 쓰는 코드
+    if(m.t==='s') return;
     if(m.rid) relayRemotes.set(m.rid, Date.now());
     if(m.t==='hello'||m.t==='ping'){ if(m.t==='hello'){ hRelay.send(hostSnapshot()); SFX.count(); } updateHostConn(); return; }
     hostCommand(m);
-  }, ()=>updateHostConn());
+  }, ok=>{
+    updateHostConn();
+    if(ok && !codeOwned){   // 같은 코드를 쓰는 다른 아이패드가 있는지 2.5초 동안 확인
+      hRelay.sendHost({t:'claim', hid:HID});
+      clearTimeout(claimTimer); claimTimer=setTimeout(()=>{ codeOwned=true; }, 2500);
+    }
+  });
   hRelay.code=hostCode;
 }
 function hostConnect(){
@@ -5915,6 +5950,7 @@ function hostAnswer(ok, id){
   if(G.i>=G.deck.length){ G.deck=shuffle(G.deck.slice()); G.i=0; }
 }
 function hostStart(){
+  setTimeout(()=>{ if(G&&G.deck){ for(let k=0;k<3;k++) preloadAuto(G.deck[k]); } },0);
   if(!canStart(G.cat)){ hostNotice='사진 관리에서 '+catOf(G.cat).n+' 사진을 먼저 올려 주세요'; hostRender(); return; }
   hostNotice='';
   G.deck=buildDeck(G.cat); G.i=0; G.score=0; G.res=[]; G.ph='count'; G.cntAt=Date.now()+3000; G.endAt=0;
@@ -6047,7 +6083,18 @@ function hostRender(force){
             const nx=G.deck[(G.i+1)%G.deck.length]; if(nx && catOf(nx.c).flag){ const pre=new Image(); pre.src=FLAG_URL(nx.w); }   // 다음 국기 미리 불러오기
           }
           else if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
-          else { const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:dispText(it,G.cho)}); wrap.append(w); stage.append(wrap); fitText(w,wrap); }
+          else {
+            const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:dispText(it,G.cho)}); wrap.append(w); stage.append(wrap); fitText(w,wrap);
+            if(ic.autoWiki && autoWikiOn() && !G.cho){   // 위키 사진이 있으면 글자를 사진으로 바꿔요
+              const myKey=renderedKey;
+              wikiLeadImage(it.w).then(v=>{
+                if(!v.url || renderedKey!==myKey) return;
+                const img=el('img',{class:'photo',src:v.url,alt:'',referrerpolicy:'no-referrer'});
+                img.onload=()=>{ if(renderedKey===myKey){ w.replaceWith(img); wrap.append(el('div',{class:'credit',text:'사진: 위키백과'})); } };
+              });
+            }
+            const nx=G.deck[(G.i+1)%G.deck.length], nx2=G.deck[(G.i+2)%G.deck.length]; preloadAuto(nx); preloadAuto(nx2);
+          }
           if(G.mime) stage.append(el('div',{class:'mode-pill',text:'🙊 말하지 말고 몸짓으로!'}));
           else if(G.cho) stage.append(el('div',{class:'mode-pill cho',text:'ㄱㅅ 초성 퀴즈'}));
           if(!wrap.parentNode) stage.append(wrap);
@@ -6168,7 +6215,7 @@ function pmNameList(cat){
   return [...base, ...extra];
 }
 function pmOpen(){
-  $('#photoModal').classList.remove('hidden'); $('#pmOnly').checked=onlyPhotos();
+  $('#photoModal').classList.remove('hidden'); $('#pmOnly').checked=onlyPhotos(); $('#pmAuto').checked=autoWikiOn();
   pmRender();
   if(cleanedOnLoad){ alertMsg(`겹친 사진 ${cleanedOnLoad}장을 정리했어요`); cleanedOnLoad=0; }
 }
@@ -6572,6 +6619,7 @@ $('#pmImport').addEventListener('change',async e=>{
 });
 
 $('#pmOnly').addEventListener('change',e=>store.set('sq.onlyPhotos',e.target.checked?'1':'0'));
+$('#pmAuto').addEventListener('change',e=>store.set('sq.autoWiki',e.target.checked?'1':'0'));
 $('#pmClose').addEventListener('click',()=>{ $('#photoModal').classList.add('hidden'); sugToken++; if(G){ hostRender(true); hostBroadcast(); } });
 $('#hPhotos').addEventListener('click',pmOpen);
 $('#hStart').addEventListener('click',()=>{ audioUnlock(); hostCommand({t:'start'}); });
