@@ -295,6 +295,21 @@ input:focus,select:focus{border-color:var(--accent)}
   </div>
 </div>
 
+<!-- PIN modal (암호 백업) -->
+<div class="overlay hidden" id="pinModal" style="z-index:55">
+  <div class="card" style="max-width:400px;width:100%;text-align:center">
+    <div style="font-size:40px" id="pinIcon">🔒</div>
+    <h3 id="pinTitle" style="margin:6px 0"></h3>
+    <p class="muted" id="pinMsg" style="font-size:14px;line-height:1.6;margin:0 0 12px"></p>
+    <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="width:100%;font-size:34px;text-align:center;letter-spacing:18px;font-weight:900">
+    <input id="pinIn2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="한 번 더" style="width:100%;font-size:22px;text-align:center;letter-spacing:10px;margin-top:8px">
+    <label class="toggle" id="pinRememberRow" style="justify-content:center"><input type="checkbox" id="pinRemember" checked> 이 기기에서 암호 기억하기</label>
+    <div class="muted" id="pinErr" style="color:var(--danger);font-size:14px;min-height:20px;margin-top:8px"></div>
+    <div id="pinFiles" style="display:flex;flex-direction:column;gap:8px;margin-top:6px"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="ghost" id="pinCancel">취소</button><button class="primary" id="pinOk" style="flex:1">확인</button></div>
+  </div>
+</div>
+
 <!-- question manager -->
 <div class="overlay hidden" id="qModal">
   <div class="card modal">
@@ -360,9 +375,12 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="backup">
         <button id="pmExport">💾 백업 파일로 저장</button>
         <button id="pmImportBtn">📂 백업 불러오기</button>
+        <button id="pmEncMake">🔒 암호 백업 만들기 (GitHub용)</button>
+        <button id="pmEncLoad">🔓 GitHub 사진 묶음 불러오기</button>
         <button id="pmBulkBtn">🗂 여러 장 한꺼번에 올리기</button>
       </div>
       <div class="tip">• <b>여러 장 한꺼번에</b>: 파일 이름이 정답이 돼요 (예: <b>아이유.jpg</b>). 지금 선택한 탭에 저장돼요.<br>
+      • <b>암호 백업 (GitHub용)</b>: 숫자 4자리 암호를 건 파일을 만들어요. index.html과 같은 곳에 올려 두면, 게임을 열 때 암호만 넣으면 사진이 자동으로 들어와요.<br>
       • 아이패드 사파리는 오래 안 쓴 사이트의 저장 데이터를 지울 수 있어요. 사파리 공유 버튼 → <b>홈 화면에 추가</b>로 설치하고, 사진을 모은 뒤에는 <b>백업 파일로 저장</b>해 두세요.</div>
     </div>
     <input id="pmFile" type="file" accept="image/*" class="hidden">
@@ -376,7 +394,6 @@ input:focus,select:focus{border-color:var(--accent)}
   <div class="r-head">
     <button class="chip" id="rConnChip" style="cursor:pointer"><span class="dot" id="rDot"></span><span id="rConn">연결 안 됨</span> ⓘ</button>
     <div class="spacer"></div>
-    <button class="ghost" id="rLeave" style="padding:8px 12px;font-size:14px">나가기</button>
   </div>
 
   <div id="rJoin" class="r-join">
@@ -424,6 +441,10 @@ input:focus,select:focus{border-color:var(--accent)}
     </div>
     <button class="primary" id="rAgain" style="font-size:20px;padding:18px">같은 설정으로 다시</button>
     <button class="ghost" id="rToLobby">카테고리 다시 고르기</button>
+  </div>
+
+  <div style="margin-top:auto;padding-top:18px;text-align:center">
+    <button class="ghost" id="rLeave" style="padding:8px 14px;font-size:13px;opacity:.75">🔌 리모컨 연결 끊기</button>
   </div>
 </section>
 
@@ -5827,7 +5848,7 @@ function hostInit(){
   if(G.ph==='count'){ G.ph='lobby'; }
   hostCode = cleanCode(store.get('sq.hostCode')) || newCode();
   if(hostCode.length!==4) hostCode=newCode();
-  loadPhotos().then(n=>{ cleanedOnLoad=n||0; if(G.ph==='play'&&!G.deck.length){ G.deck=buildDeck(G.cat); } hostRender(true); });
+  loadPhotos().then(n=>{ cleanedOnLoad=n||0; setTimeout(()=>loadEncPack(false),800); if(G.ph==='play'&&!G.deck.length){ G.deck=buildDeck(G.cat); } hostRender(true); });
   hostConnect();
   store.set('sq.hostCode',hostCode); drawQR();
   hostRender(true);
@@ -6571,15 +6592,60 @@ function alertMsg(t){ $('#pmNamesInfo').textContent=t; }
 
 /* 백업 저장 / 불러오기 */
 function blobToDataURL(b){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(b); }); }
+async function buildBackup(){
+  const out={app:'speedquiz',v:1,at:new Date().toISOString(),photos:[],excluded:loadEx()};
+  for(const p of photos) out.photos.push(p.blob ? {cat:p.cat,name:p.name,data:await blobToDataURL(p.blob)} : {cat:p.cat,name:p.name,src:p.src});
+  return out;
+}
+function dateStamp(){ const d=new Date(); return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`; }
+function downloadBlob(blob, name){
+  const a=el('a',{href:URL.createObjectURL(blob),download:name});
+  document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+}
+async function importBackup(j, progress){
+  if(!j || j.app!=='speedquiz' || !Array.isArray(j.photos)) throw new Error('format');
+  let added=0, changed=0, same=0, bad=0;
+  const done=new Set();
+  for(const [i,p] of j.photos.entries()){
+    if(!PHOTO_CATS.some(c=>c.k===p.cat)){ bad++; continue; }
+    const hasData = typeof p.data==='string' && p.data.startsWith('data:image/');
+    const hasSrc = typeof p.src==='string' && /^https:\/\//.test(p.src);
+    const name=nfc(p.name);
+    if((!hasData && !hasSrc) || !name){ bad++; continue; }
+    const dk=p.cat+'|'+nkey(name);
+    if(done.has(dk)){ same++; continue; }          // 백업 파일 안에서 겹친 것
+    done.add(dk);
+    if(progress) progress(i+1, j.photos.length);
+    const old=photoFor(p.cat,name);
+    const blob = hasData ? await (await fetch(p.data)).blob() : null;
+    if(old){
+      const isSame = blob ? (old.blob && old.blob.size===blob.size && await blobHash(old.blob)===await blobHash(blob)) : (old.src===p.src);
+      if(isSame){ same++; continue; }
+    }
+    const id=old?old.id:('ph'+Date.now()+randInt(1e6)+i);
+    const rec = blob ? {id, cat:p.cat, name: old?old.name:name, blob} : {id, cat:p.cat, name: old?old.name:name, src:p.src};
+    await PhotoDB.put(rec);
+    if(old){ changed++; Object.assign(old, rec); } else { added++; photos.push({id,cat:p.cat,name}); }
+  }
+  let exAdded=0;
+  if(j.excluded && typeof j.excluded==='object'){
+    const ex=loadEx();
+    for(const [k,arr] of Object.entries(j.excluded)){
+      if(!DATA[k] || !Array.isArray(arr)) continue;
+      const cur=new Set(ex[k]||[]);
+      for(const r of arr) if(typeof r==='string' && !cur.has(r)){ cur.add(r); exAdded++; }
+      ex[k]=[...cur];
+    }
+    saveEx(ex);
+  }
+  await loadPhotos();
+  return (exAdded?`제외 목록 ${exAdded}개 합침 · `:'')+`새로 ${added}장 · 바뀐 사진 ${changed}장 · 이미 있어서 건너뜀 ${same}장`+(bad?` · 읽을 수 없음 ${bad}장`:'');
+}
 $('#pmExport').addEventListener('click',async ()=>{
   if(!photos.length && !Object.values(loadEx()).some(a=>a.length)){ alertMsg('저장할 사진이나 제외 목록이 없어요'); return; }
   alertMsg('백업 파일 만드는 중…');
-  const out={app:'speedquiz',v:1,at:new Date().toISOString(),photos:[],excluded:loadEx()};
-  for(const p of photos) out.photos.push(p.blob ? {cat:p.cat,name:p.name,data:await blobToDataURL(p.blob)} : {cat:p.cat,name:p.name,src:p.src});
-  const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
-  const d=new Date(), stamp=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
-  const a=el('a',{href:URL.createObjectURL(blob),download:`speedquiz-photos-${stamp}.json`});
-  document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+  const out=await buildBackup();
+  downloadBlob(new Blob([JSON.stringify(out)],{type:'application/json'}), `speedquiz-photos-${dateStamp()}.json`);
   alertMsg(`사진 ${photos.length}장을 백업 파일로 저장했어요 (파일 앱 → 다운로드)`);
 });
 $('#pmImportBtn').addEventListener('click',()=>$('#pmImport').click());
@@ -6587,46 +6653,137 @@ $('#pmImport').addEventListener('change',async e=>{
   const f=e.target.files[0]; e.target.value=''; if(!f) return;
   alertMsg('불러오는 중…');
   try{
-    const j=JSON.parse(await f.text());
-    if(!j || j.app!=='speedquiz' || !Array.isArray(j.photos)) throw new Error('format');
-    let added=0, changed=0, same=0, bad=0;
-    const done=new Set();
-    for(const [i,p] of j.photos.entries()){
-      if(!PHOTO_CATS.some(c=>c.k===p.cat)){ bad++; continue; }
-      const hasData = typeof p.data==='string' && p.data.startsWith('data:image/');
-      const hasSrc = typeof p.src==='string' && /^https:\/\//.test(p.src);
-      const name=nfc(p.name);
-      if((!hasData && !hasSrc) || !name){ bad++; continue; }
-      const dk=p.cat+'|'+nkey(name);
-      if(done.has(dk)){ same++; continue; }          // 백업 파일 안에서 겹친 것
-      done.add(dk);
-      alertMsg(`불러오는 중… ${i+1}/${j.photos.length}`);
-      const old=photoFor(p.cat,name);
-      const blob = hasData ? await (await fetch(p.data)).blob() : null;
-      if(old){
-        const isSame = blob ? (old.blob && old.blob.size===blob.size && await blobHash(old.blob)===await blobHash(blob)) : (old.src===p.src);
-        if(isSame){ same++; continue; }
-      }
-      const id=old?old.id:('ph'+Date.now()+randInt(1e6)+i);
-      const rec = blob ? {id, cat:p.cat, name: old?old.name:name, blob} : {id, cat:p.cat, name: old?old.name:name, src:p.src};
-      await PhotoDB.put(rec);
-      if(old){ changed++; Object.assign(old, rec); } else { added++; photos.push({id,cat:p.cat,name}); }
-    }
-    let exAdded=0;
-    if(j.excluded && typeof j.excluded==='object'){
-      const ex=loadEx();
-      for(const [k,arr] of Object.entries(j.excluded)){
-        if(!DATA[k] || !Array.isArray(arr)) continue;
-        const cur=new Set(ex[k]||[]);
-        for(const r of arr) if(typeof r==='string' && !cur.has(r)){ cur.add(r); exAdded++; }
-        ex[k]=[...cur];
-      }
-      saveEx(ex);
-    }
-    await loadPhotos(); pmRender();
-    alertMsg((exAdded?`제외 목록 ${exAdded}개 합침 · `:'')+`백업 불러오기 완료 · 새로 ${added}장 · 바뀐 사진 ${changed}장 · 이미 있어서 건너뜀 ${same}장`+(bad?` · 읽을 수 없음 ${bad}장`:''));
+    const msg=await importBackup(JSON.parse(await f.text()), (i,n)=>alertMsg(`불러오는 중… ${i}/${n}`));
+    pmRender(); alertMsg('백업 불러오기 완료 · '+msg);
   }catch(err){ alertMsg('백업 파일을 읽지 못했어요. 스피드 퀴즈에서 저장한 파일인지 확인해 주세요.'); }
 });
+
+/* ===== 암호 백업 (GitHub용) =====
+   photos.enc.json (안내 파일) + photos.enc.1.bin, .2.bin … (암호화된 사진 묶음, 하나에 최대 20MB)
+   숫자 4자리 암호 → PBKDF2(60만 번) → AES-GCM 256비트로 암호화해요. */
+const ENC_FILE='photos.enc.json', ENC_PART=20*1024*1024, ENC_ITER=600000;
+const te2=new TextEncoder(), td2=new TextDecoder();
+function u8ToB64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
+function b64ToU8(b){ const s=atob(b); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function pinKey(pin, salt, iter){
+  const base=await crypto.subtle.importKey('raw', te2.encode('speedquiz:'+pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function streamBytes(u8, stream){ return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer()); }
+async function makeEncPack(pin){
+  let bytes=te2.encode(JSON.stringify(await buildBackup())), gz=false;
+  if(typeof CompressionStream!=='undefined'){ try{ bytes=await streamBytes(bytes, new CompressionStream('gzip')); gz=true; }catch(e){} }
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await pinKey(pin,salt,ENC_ITER), bytes));
+  const parts=[]; for(let i=0;i<ct.length;i+=ENC_PART) parts.push(ct.subarray(i,i+ENC_PART));
+  const manifest={app:'speedquiz-enc', v:1, at:new Date().toISOString(), salt:u8ToB64(salt), iv:u8ToB64(iv), iter:ENC_ITER, gz, size:ct.length,
+    parts:parts.map((_,i)=>`photos.enc.${i+1}.bin`), count:photos.length};
+  return {manifest, parts};
+}
+async function openEncPack(manifest, pin, fetchPart){
+  const chunks=[]; let total=0;
+  for(const name of manifest.parts){ const u=new Uint8Array(await fetchPart(name)); chunks.push(u); total+=u.length; }
+  const ct=new Uint8Array(total); let o=0; for(const c of chunks){ ct.set(c,o); o+=c.length; }
+  let bytes;
+  try{ bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:b64ToU8(manifest.iv)}, await pinKey(pin,b64ToU8(manifest.salt),manifest.iter||ENC_ITER), ct)); }
+  catch(e){ const err=new Error('pin'); err.pin=true; throw err; }
+  if(manifest.gz) bytes=await streamBytes(bytes, new DecompressionStream('gzip'));
+  return JSON.parse(td2.decode(bytes));
+}
+/* 암호 입력 창 */
+function askPin(mode, opts={}){
+  return new Promise(res=>{
+    const m=$('#pinModal'); m.classList.remove('hidden');
+    $('#pinIcon').textContent = mode==='make' ? '🔒' : '🔓';
+    $('#pinTitle').textContent = opts.title || (mode==='make' ? '암호 4자리 정하기' : '사진 묶음 암호 입력');
+    $('#pinMsg').innerHTML = opts.msg || '';
+    $('#pinIn').value=''; $('#pinIn2').value=''; $('#pinErr').textContent=''; $('#pinFiles').textContent='';
+    $('#pinIn2').classList.toggle('hidden', mode!=='make');
+    $('#pinRememberRow').classList.toggle('hidden', mode==='make');
+    $('#pinOk').classList.remove('hidden'); $('#pinOk').disabled=false; $('#pinOk').textContent = mode==='make' ? '암호 백업 만들기' : '불러오기';
+    $('#pinCancel').textContent='취소';
+    setTimeout(()=>$('#pinIn').focus(),50);
+    const done=v=>{ $('#pinOk').onclick=null; $('#pinCancel').onclick=null; res(v); };
+    $('#pinCancel').onclick=()=>{ m.classList.add('hidden'); done(null); };
+    $('#pinOk').onclick=()=>{
+      const a=$('#pinIn').value.trim(), b=$('#pinIn2').value.trim();
+      if(!/^\d{4}$/.test(a)){ $('#pinErr').textContent='숫자 4자리를 입력해 주세요'; return; }
+      if(mode==='make' && a!==b){ $('#pinErr').textContent='두 번 입력한 암호가 달라요'; return; }
+      done({pin:a, remember:$('#pinRemember').checked});
+    };
+  });
+}
+['#pinIn','#pinIn2'].forEach(q=>$(q).addEventListener('input',e=>{ e.target.value=e.target.value.replace(/\D/g,'').slice(0,4); }));
+$('#pinIn').addEventListener('keydown',e=>{ if(e.key==='Enter') ($('#pinIn2').classList.contains('hidden')?$('#pinOk'):$('#pinIn2')).focus(); });
+$('#pinIn2').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#pinOk').click(); });
+function pinBusy(t){ $('#pinErr').style.color='var(--muted)'; $('#pinErr').textContent=t; $('#pinOk').disabled=true; }
+function pinError(t){ $('#pinErr').style.color='var(--danger)'; $('#pinErr').textContent=t; $('#pinOk').disabled=false; }
+
+$('#pmEncMake').addEventListener('click',async ()=>{
+  if(!photos.length){ alertMsg('암호 백업으로 만들 사진이 없어요'); return; }
+  const r=await askPin('make',{msg:`사진 ${photos.length}장과 제외 목록을 암호 파일로 만들어요.<br>이 암호는 다른 기기에서 불러올 때 필요해요.`});
+  if(!r) return;
+  pinBusy('암호 파일 만드는 중… (사진이 많으면 조금 걸려요)');
+  try{
+    const {manifest, parts}=await makeEncPack(r.pin);
+    store.set('sq.encPin', r.pin);
+    $('#pinTitle').textContent='✅ 암호 백업을 만들었어요';
+    $('#pinMsg').innerHTML=`아래 파일 <b>${parts.length+1}개</b>를 하나씩 눌러 저장한 다음,<br>GitHub의 <b>index.html과 같은 곳</b>에 올려 주세요. 파일 이름은 바꾸면 안 돼요.`;
+    $('#pinErr').textContent=''; $('#pinIn').classList.add('hidden'); $('#pinIn2').classList.add('hidden');
+    const box=$('#pinFiles');
+    const files=[[ENC_FILE, new Blob([JSON.stringify(manifest)],{type:'application/json'})], ...parts.map((u,i)=>[manifest.parts[i], new Blob([u],{type:'application/octet-stream'})])];
+    for(const [name,blob] of files) box.append(el('button',{class:'ghost',style:'padding:10px',onclick:e=>{ downloadBlob(blob,name); e.currentTarget.textContent='✅ '+name+' 저장함'; }}, `📥 ${name} (${(blob.size/1024/1024).toFixed(1)}MB)`));
+    $('#pinOk').classList.add('hidden'); $('#pinCancel').textContent='닫기';
+    $('#pinCancel').onclick=()=>{ $('#pinModal').classList.add('hidden'); $('#pinIn').classList.remove('hidden'); };
+    alertMsg('암호 백업을 만들었어요');
+  }catch(e){ pinError('암호 파일을 만들지 못했어요. 다시 시도해 주세요.'); }
+});
+
+/* GitHub(같은 주소)에 올려 둔 암호 사진 묶음 확인 → 암호 넣고 불러오기 */
+async function fetchEncManifest(){
+  try{
+    const r=await fetch(ENC_FILE,{cache:'no-store'}); if(!r.ok) return null;
+    const m=await r.json(); return (m && m.app==='speedquiz-enc' && Array.isArray(m.parts)) ? m : null;
+  }catch(e){ return null; }
+}
+async function loadEncPack(manual){
+  const m=await fetchEncManifest();
+  if(!m){ if(manual) alertMsg(`이 주소에 ${ENC_FILE} 파일이 없어요. 암호 백업 파일을 index.html과 같은 곳에 올렸는지 확인해 주세요.`); return; }
+  const ver=m.salt+m.iv;
+  if(!manual && store.get('sq.encVer')===ver) return;      // 이미 불러온 묶음
+  const fetchPart=async name=>{ const r=await fetch(name,{cache:'no-store'}); if(!r.ok) throw new Error('part'); return r.arrayBuffer(); };
+  const finish=async (pin, remember)=>{
+    const j=await openEncPack(m, pin, fetchPart);
+    const msg=await importBackup(j);
+    store.set('sq.encVer', ver); if(remember) store.set('sq.encPin', pin); else store.del('sq.encPin');
+    if(!$('#photoModal').classList.contains('hidden')) pmRender();
+    return msg;
+  };
+  const saved=store.get('sq.encPin');
+  if(saved && /^\d{4}$/.test(saved)){
+    try{ const msg=await finish(saved,true); toast('🔓 GitHub 사진 묶음을 불러왔어요 · '+msg); if(G){ hostRender(true); hostBroadcast(); } return; }
+    catch(e){ if(!e.pin){ if(manual) alertMsg('사진 묶음 파일을 내려받지 못했어요. 파일이 모두 올라갔는지 확인해 주세요.'); return; } }
+  }
+  const r=await askPin('open',{msg:`GitHub에 올려 둔 사진 묶음이 있어요 (사진 ${m.count||'?'}장).<br>암호 4자리를 넣으면 이 아이패드로 불러와요.`});
+  if(!r){ if(!manual) store.set('sq.encVer', ver); return; }   // 취소하면 이번 묶음은 다시 묻지 않아요 (사진 관리에서 직접 불러올 수 있어요)
+  for(;;){
+    pinBusy('불러오는 중…');
+    try{
+      const msg=await finish(r.pin, r.remember);
+      $('#pinModal').classList.add('hidden'); toast('🔓 사진 묶음을 불러왔어요 · '+msg); if(G){ hostRender(true); hostBroadcast(); }
+      return;
+    }catch(e){
+      if(e.pin){ pinError('암호가 맞지 않아요'); const again=await new Promise(res=>{ $('#pinOk').onclick=()=>{ const a=$('#pinIn').value.trim(); if(!/^\d{4}$/.test(a)){ pinError('숫자 4자리를 입력해 주세요'); return; } res(a); }; $('#pinCancel').onclick=()=>{ $('#pinModal').classList.add('hidden'); res(null); }; });
+        if(!again){ if(!manual) store.set('sq.encVer', ver); return; } r.pin=again; r.remember=$('#pinRemember').checked; continue; }
+      pinError('사진 묶음 파일을 내려받지 못했어요. 파일이 모두 올라갔는지 확인해 주세요.'); return;
+    }
+  }
+}
+$('#pmEncLoad').addEventListener('click',()=>loadEncPack(true));
+function toast(t){
+  const d=el('div',{style:'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 18px;box-shadow:var(--shadow);font-weight:700;font-size:15px;max-width:90vw;text-align:center',text:t});
+  document.body.append(d); setTimeout(()=>d.remove(),5000);
+}
 
 $('#pmOnly').addEventListener('change',e=>store.set('sq.onlyPhotos',e.target.checked?'1':'0'));
 $('#pmAuto').addEventListener('change',e=>store.set('sq.autoWiki',e.target.checked?'1':'0'));
@@ -6875,7 +7032,11 @@ $('#rJoinBtn').addEventListener('click',()=>{
 });
 $('#rCode').addEventListener('input',e=>{ e.target.value=cleanCode(e.target.value); });
 $('#rCode').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#rJoinBtn').click(); });
+let rLeaveArm=0;
 $('#rLeave').addEventListener('click',()=>{
+  const b=$('#rLeave');
+  if(Date.now()-rLeaveArm>3000){ rLeaveArm=Date.now(); b.textContent='한 번 더 누르면 리모컨 연결이 끊겨요'; setTimeout(()=>{ b.textContent='🔌 리모컨 연결 끊기'; },3000); return; }
+  rLeaveArm=0; b.textContent='🔌 리모컨 연결 끊기';
   rWanted=false; clearTimeout(rRetryTimer); clearTimeout(rJoinTimer); S=null; prevPh=''; rVia='';
   try{ rConn&&rConn.close(); }catch(e){} try{ rPeer&&rPeer.destroy(); }catch(e){} try{ rRelay&&rRelay.close(); }catch(e){}
   rConn=null; rPeer=null; rRelay=null; keepAwake(false);
