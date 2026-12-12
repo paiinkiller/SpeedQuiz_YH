@@ -95,7 +95,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:10px 2vw;min-height:0}
 .word{font-family:'Black Han Sans',sans-serif;font-weight:400;text-align:center;line-height:1.15;word-break:keep-all;overflow-wrap:anywhere;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
-.flagimg{height:100%;max-width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
+.flagimg{width:auto;height:auto;max-height:100%;max-width:100%;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
 .credit{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--muted);opacity:.8}
 .photo.logo{background:#fff;padding:min(5vh,40px);max-width:min(100%,720px);max-height:100%}
 .cat small.need{color:var(--pass)}
@@ -466,6 +466,7 @@ const CATS = [
   {k:'jp',     n:'일본어 단어', e:'🗾', pair:true},
   {k:'elem',   n:'원소기호', e:'⚗️', pair:true},
   {k:'flag',   n:'나라 국기', e:'🏳️', flag:true},
+  {k:'capital', n:'국가 수도', e:'🏙️', pair:true},
   {k:'kmov',   n:'국내영화', e:'🎬', photo:true, movie:true},
   {k:'fmov',   n:'해외영화', e:'🍿', photo:true, movie:true},
   {k:'kcel',   n:'국내 연예인', e:'⭐', photo:true},
@@ -484,7 +485,6 @@ const CATS = [
   {k:'space', n:'우주·별자리', e:'🪐', photo:true, autoWiki:true, wikiAfter:['행성','천체']},
   {k:'hist', n:'한국사 인물', e:'🏯'},
   {k:'sight', n:'세계 명소', e:'🗼', photo:true, autoWiki:true},
-  {k:'city', n:'세계 도시', e:'🌏'},
   {k:'korea', n:'국내 여행지', e:'🗺️'},
   {k:'tv', n:'드라마·예능', e:'📺'},
   {k:'all',    n:'전체 섞기', e:'🎲'},
@@ -492,7 +492,8 @@ const CATS = [
 const DURS = [60,120,180,0];   // 0 = 무제한
 const W = s => s.trim().split(/\s*\n\s*/).filter(Boolean);
 /* 국기 그림: flag-icons (MIT 라이선스) · 인터넷이 안 되면 이모지 국기로 대신 보여줘요 */
-const FLAG_URL = code => `https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/${code}.svg`;
+const FLAG_URL = code => `https://flagcdn.com/w1280/${code}.png`;   // 실제 비율 국기 (flagcdn · 퍼블릭 도메인)
+const FLAG_URL2 = code => `https://cdn.jsdelivr.net/npm/flag-icons@7.6.0/flags/4x3/${code}.svg`;
 /* 위키백과 대표 사진 자동으로 불러오기 (공룡) — 위키백과 문서의 자유 이용 사진만 나와요 */
 const autoImg = new Map();   // 이름 → {url} | {none:true} | Promise
 function autoWikiOn(){ return store.get('sq.autoWiki')!=='0'; }
@@ -1943,200 +1944,394 @@ X(트위터)
 유니클로
 자라
 H&M`),
-flag: W(`af|아프가니스탄
-al|알바니아
-dz|알제리
-ad|안도라
-ao|앙골라
-ag|앤티가 바부다
-ar|아르헨티나
-am|아르메니아
-au|호주
-at|오스트리아
-az|아제르바이잔
-bs|바하마
-bh|바레인
-bd|방글라데시
-bb|바베이도스
-by|벨라루스
-be|벨기에
-bz|벨리즈
-bj|베냉
-bt|부탄
-bo|볼리비아
-ba|보스니아 헤르체고비나
-bw|보츠와나
-br|브라질
-bn|브루나이
-bg|불가리아
-bf|부르키나파소
-bi|부룬디
-cv|카보베르데
-kh|캄보디아
-cm|카메룬
-ca|캐나다
-cf|중앙아프리카공화국
-td|차드
-cl|칠레
+flag: W(`kr|대한민국
+kp|북한
+jp|일본
+us|미국
+sg|싱가포르
 cn|중국
-co|콜롬비아
-km|코모로
-cg|콩고
-cd|콩고민주공화국
-cr|코스타리카
-ci|코트디부아르
+tr|튀르키예
+gb|영국
+vn|베트남
+au|호주
+es|스페인
+ir|이란
+fr|프랑스
+ge|조지아
+ca|캐나다
+id|인도네시아
+kz|카자흐스탄
+ru|러시아
+it|이탈리아
+de|독일
+mt|몰타
+ma|모로코
+uz|우즈베키스탄
+nl|네덜란드
+my|말레이시아
+in|인도
+th|태국
+il|이스라엘
+sa|사우디아라비아
+ae|아랍에미리트
+mc|모나코
+pl|폴란드
+ph|필리핀
+bn|브루나이
+is|아이슬란드
+nz|뉴질랜드
+mm|미얀마
+at|오스트리아
+br|브라질
+no|노르웨이
+kg|키르기스스탄
+eg|이집트
+mn|몽골
+bd|방글라데시
+mx|멕시코
+pt|포르투갈
+ua|우크라이나
+ch|스위스
+pk|파키스탄
+mv|몰디브
+et|에티오피아
+az|아제르바이잔
+cz|체코
+ie|아일랜드
+la|라오스
+gr|그리스
+za|남아프리카공화국
+lk|스리랑카
+ee|에스토니아
+ve|베네수엘라
 hr|크로아티아
+kh|캄보디아
+fi|핀란드
 cu|쿠바
 cy|키프로스
-cz|체코
-dk|덴마크
-dj|지부티
-dm|도미니카연방
-do|도미니카공화국
-ec|에콰도르
-eg|이집트
-sv|엘살바도르
-gq|적도기니
-er|에리트레아
-ee|에스토니아
-sz|에스와티니
-et|에티오피아
-fj|피지
-fi|핀란드
-fr|프랑스
-ga|가봉
-gm|감비아
-ge|조지아
-de|독일
-gh|가나
-gr|그리스
-gd|그레나다
-gt|과테말라
-gn|기니
-gw|기니비사우
-gy|가이아나
-ht|아이티
-hn|온두라스
+va|바티칸
+lu|룩셈부르크
+am|아르메니아
+ar|아르헨티나
+qa|카타르
+np|네팔
 hu|헝가리
-is|아이슬란드
-in|인도
-id|인도네시아
-ir|이란
-iq|이라크
-ie|아일랜드
-il|이스라엘
-it|이탈리아
-jm|자메이카
-jp|일본
-jo|요르단
-kz|카자흐스탄
+cd|콩고민주공화국
+mg|마다가스카르
+pe|페루
+cl|칠레
 ke|케냐
-ki|키리바시
-kp|북한
-kr|대한민국
-kw|쿠웨이트
-kg|키르기스스탄
-la|라오스
-lv|라트비아
-lb|레바논
-ls|레소토
-lr|라이베리아
-ly|리비아
+se|스웨덴
+sk|슬로바키아
+co|콜롬비아
+rs|세르비아
+be|벨기에
+dk|덴마크
+mu|모리셔스
+om|오만
+af|아프가니스탄
+pg|파푸아뉴기니
+by|벨라루스
+al|알바니아
+tm|투르크메니스탄
+tj|타지키스탄
+ro|루마니아
 li|리히텐슈타인
 lt|리투아니아
-lu|룩셈부르크
-mg|마다가스카르
-mw|말라위
-my|말레이시아
-mv|몰디브
-ml|말리
-mt|몰타
-mh|마셜 제도
-mr|모리타니
-mu|모리셔스
-mx|멕시코
-fm|미크로네시아
-md|몰도바
-mc|모나코
-mn|몽골
-me|몬테네그로
-ma|모로코
-mz|모잠비크
-mm|미얀마
-na|나미비아
-nr|나우루
-np|네팔
-nl|네덜란드
-nz|뉴질랜드
-ni|니카라과
-ne|니제르
-ng|나이지리아
-mk|북마케도니아
-no|노르웨이
-om|오만
-pk|파키스탄
-pw|팔라우
-pa|파나마
-pg|파푸아뉴기니
-py|파라과이
-pe|페루
-ph|필리핀
-pl|폴란드
-pt|포르투갈
-qa|카타르
-ro|루마니아
-ru|러시아
-rw|르완다
-kn|세인트키츠 네비스
-lc|세인트루시아
-vc|세인트빈센트 그레나딘
-ws|사모아
-sm|산마리노
-st|상투메 프린시페
-sa|사우디아라비아
-sn|세네갈
-rs|세르비아
-sc|세이셸
-sl|시에라리온
-sg|싱가포르
-sk|슬로바키아
-si|슬로베니아
-sb|솔로몬 제도
-so|소말리아
-za|남아프리카공화국
-ss|남수단
-es|스페인
-lk|스리랑카
-sd|수단
-sr|수리남
-se|스웨덴
-ch|스위스
-sy|시리아
-tj|타지키스탄
-tz|탄자니아
-th|태국
 tl|동티모르
-tg|토고
-to|통가
-tt|트리니다드 토바고
+tz|탄자니아
+bo|볼리비아
+lv|라트비아
+ye|예멘
+sc|세이셸
+si|슬로베니아
+dz|알제리
+fj|피지
+bg|불가리아
+ec|에콰도르
+ad|안도라
+pw|팔라우
+do|도미니카공화국
+jo|요르단
+ba|보스니아 헤르체고비나
+md|몰도바
+gt|과테말라
+ng|나이지리아
+gh|가나
+bh|바레인
+bt|부탄
+bs|바하마
+sy|시리아
+so|소말리아
 tn|튀니지
-tr|튀르키예
-tm|투르크메니스탄
+me|몬테네그로
+uy|우루과이
+pa|파나마
+er|에리트레아
+mk|북마케도니아
+lb|레바논
+sr|수리남
+cv|카보베르데
+ht|아이티
+sn|세네갈
+cr|코스타리카
+ly|리비아
+py|파라과이
+gy|가이아나
+iq|이라크
+rw|르완다
+ci|코트디부아르
+sm|산마리노
+bz|벨리즈
+sv|엘살바도르
+kw|쿠웨이트
+sd|수단
+mr|모리타니
 tv|투발루
 ug|우간다
-ua|우크라이나
-ae|아랍에미리트
-gb|영국
-us|미국
-uy|우루과이
-uz|우즈베키스탄
-vu|바누아투
-ve|베네수엘라
-vn|베트남
-ye|예멘
-zm|잠비아
+ss|남수단
+cg|콩고
+na|나미비아
+mw|말라위
+mz|모잠비크
+sz|에스와티니
+tt|트리니다드 토바고
 zw|짐바브웨
-va|바티칸`),
+ki|키리바시
+lr|라이베리아
+ni|니카라과
+jm|자메이카
+bf|부르키나파소
+ws|사모아
+dj|지부티
+bw|보츠와나
+ls|레소토
+zm|잠비아
+gm|감비아
+sl|시에라리온
+gq|적도기니
+ml|말리
+cm|카메룬
+bj|베냉
+vu|바누아투
+ao|앙골라
+hn|온두라스
+td|차드
+sb|솔로몬 제도
+ne|니제르
+bi|부룬디
+bb|바베이도스
+cf|중앙아프리카공화국
+mh|마셜 제도
+vc|세인트빈센트 그레나딘
+lc|세인트루시아
+gn|기니
+to|통가
+ga|가봉
+tg|토고
+gd|그레나다
+gw|기니비사우
+dm|도미니카연방
+km|코모로
+ag|앤티가 바부다
+kn|세인트키츠 네비스
+st|상투메 프린시페
+fm|미크로네시아
+nr|나우루`),
+capital: W(`대한민국|서울
+북한|평양
+일본|도쿄
+미국|워싱턴 D.C.
+싱가포르|싱가포르
+중국|베이징
+튀르키예|앙카라
+영국|런던
+베트남|하노이
+호주|캔버라
+스페인|마드리드
+이란|테헤란
+프랑스|파리
+조지아|트빌리시
+캐나다|오타와
+인도네시아|자카르타
+카자흐스탄|아스타나
+러시아|모스크바
+이탈리아|로마
+독일|베를린
+몰타|발레타
+모로코|라바트
+우즈베키스탄|타슈켄트
+네덜란드|암스테르담
+말레이시아|쿠알라룸푸르
+인도|뉴델리
+태국|방콕
+이스라엘|예루살렘
+사우디아라비아|리야드
+아랍에미리트|아부다비
+모나코|모나코
+폴란드|바르샤바
+필리핀|마닐라
+브루나이|반다르스리브가완
+아이슬란드|레이캬비크
+뉴질랜드|웰링턴
+미얀마|네피도
+오스트리아|빈
+브라질|브라질리아
+노르웨이|오슬로
+키르기스스탄|비슈케크
+이집트|카이로
+몽골|울란바토르
+방글라데시|다카
+멕시코|멕시코시티
+포르투갈|리스본
+우크라이나|키이우
+스위스|베른
+파키스탄|이슬라마바드
+몰디브|말레
+에티오피아|아디스아바바
+아제르바이잔|바쿠
+체코|프라하
+아일랜드|더블린
+라오스|비엔티안
+그리스|아테네
+남아프리카공화국|프리토리아
+스리랑카|스리자야와르다나푸라코테
+에스토니아|탈린
+베네수엘라|카라카스
+크로아티아|자그레브
+캄보디아|프놈펜
+핀란드|헬싱키
+쿠바|아바나
+키프로스|니코시아
+바티칸|바티칸 시국
+룩셈부르크|룩셈부르크
+아르메니아|예레반
+아르헨티나|부에노스아이레스
+카타르|도하
+네팔|카트만두
+헝가리|부다페스트
+콩고민주공화국|킨샤사
+마다가스카르|안타나나리보
+페루|리마
+칠레|산티아고
+케냐|나이로비
+스웨덴|스톡홀름
+슬로바키아|브라티슬라바
+콜롬비아|보고타
+세르비아|베오그라드
+벨기에|브뤼셀
+덴마크|코펜하겐
+모리셔스|포트루이스
+오만|무스카트
+아프가니스탄|카불
+파푸아뉴기니|포트모르즈비
+벨라루스|민스크
+알바니아|티라나
+투르크메니스탄|아시가바트
+타지키스탄|두샨베
+루마니아|부쿠레슈티
+리히텐슈타인|파두츠
+리투아니아|빌뉴스
+동티모르|딜리
+탄자니아|도도마
+볼리비아|수크레
+라트비아|리가
+예멘|사나
+세이셸|빅토리아
+슬로베니아|류블랴나
+알제리|알제
+피지|수바
+불가리아|소피아
+에콰도르|키토
+안도라|안도라라베야
+팔라우|응게룰무드
+도미니카공화국|산토도밍고
+요르단|암만
+보스니아 헤르체고비나|사라예보
+몰도바|키시너우
+과테말라|과테말라시티
+나이지리아|아부자
+가나|아크라
+바레인|마나마
+부탄|팀부
+바하마|나소
+시리아|다마스쿠스
+소말리아|모가디슈
+튀니지|튀니스
+몬테네그로|포드고리차
+우루과이|몬테비데오
+파나마|파나마시티
+에리트레아|아스마라
+북마케도니아|스코페
+레바논|베이루트
+수리남|파라마리보
+카보베르데|프라이아
+아이티|포르토프랭스
+세네갈|다카르
+코스타리카|산호세
+리비아|트리폴리
+파라과이|아순시온
+가이아나|조지타운
+이라크|바그다드
+르완다|키갈리
+코트디부아르|야무수크로
+산마리노|산마리노
+벨리즈|벨모판
+엘살바도르|산살바도르
+쿠웨이트|쿠웨이트시티
+수단|하르툼
+모리타니|누악쇼트
+투발루|푸나푸티
+우간다|캄팔라
+남수단|주바
+콩고|브라자빌
+나미비아|빈트후크
+말라위|릴롱궤
+모잠비크|마푸투
+에스와티니|음바바네
+트리니다드 토바고|포트오브스페인
+짐바브웨|하라레
+키리바시|타라와
+라이베리아|몬로비아
+니카라과|마나과
+자메이카|킹스턴
+부르키나파소|와가두구
+사모아|아피아
+지부티|지부티
+보츠와나|가보로네
+레소토|마세루
+잠비아|루사카
+감비아|반줄
+시에라리온|프리타운
+적도기니|말라보
+말리|바마코
+카메룬|야운데
+베냉|포르토노보
+바누아투|포트빌라
+앙골라|루안다
+온두라스|테구시갈파
+차드|은자메나
+솔로몬 제도|호니아라
+니제르|니아메
+부룬디|기테가
+바베이도스|브리지타운
+중앙아프리카공화국|방기
+마셜 제도|마주로
+세인트빈센트 그레나딘|킹스타운
+세인트루시아|캐스트리스
+기니|코나크리
+통가|누쿠알로파
+가봉|리브르빌
+토고|로메
+그레나다|세인트조지스
+기니비사우|비사우
+도미니카연방|로조
+코모로|모로니
+앤티가 바부다|세인트존스
+세인트키츠 네비스|바스테르
+상투메 프린시페|상투메
+미크로네시아|팔리키르
+나우루|야렌`),
 eng: W(`dog|개
 cat|고양이
 bird|새
@@ -3995,206 +4190,6 @@ sight: W(`에펠탑
 앙코르톰
 스페인 광장
 라스베이거스 스트립`),
-city: W(`서울
-부산
-도쿄
-오사카
-교토
-삿포로
-후쿠오카
-베이징
-상하이
-홍콩
-마카오
-타이베이
-방콕
-치앙마이
-하노이
-호찌민
-다낭
-싱가포르
-쿠알라룸푸르
-자카르타
-발리
-마닐라
-세부
-뉴델리
-뭄바이
-카트만두
-두바이
-아부다비
-도하
-리야드
-이스탄불
-테헤란
-예루살렘
-카이로
-케이프타운
-나이로비
-마라케시
-런던
-파리
-로마
-밀라노
-베네치아
-피렌체
-나폴리
-마드리드
-바르셀로나
-세비야
-리스본
-포르투
-암스테르담
-브뤼셀
-베를린
-뮌헨
-프랑크푸르트
-함부르크
-빈
-잘츠부르크
-취리히
-제네바
-인터라켄
-프라하
-부다페스트
-바르샤바
-코펜하겐
-스톡홀름
-오슬로
-헬싱키
-레이캬비크
-더블린
-에든버러
-아테네
-모스크바
-상트페테르부르크
-두브로브니크
-뉴욕
-로스앤젤레스
-샌프란시스코
-시카고
-라스베이거스
-워싱턴 D.C.
-보스턴
-시애틀
-마이애미
-하와이 호놀룰루
-올랜도
-뉴올리언스
-휴스턴
-토론토
-밴쿠버
-몬트리올
-멕시코시티
-칸쿤
-하바나
-리우데자네이루
-상파울루
-부에노스아이레스
-리마
-산티아고
-보고타
-시드니
-멜버른
-브리즈번
-오클랜드
-퀸스타운
-괌
-사이판
-울란바토르
-블라디보스토크
-타슈켄트
-알마티
-콜롬보
-몰디브 말레
-스플리트
-니스
-칸
-마르세유
-리옹
-보르도
-브라티슬라바
-베오그라드
-소피아
-부쿠레슈티
-키이우
-탈린
-리가
-빌뉴스
-아스타나
-바쿠
-트빌리시
-예레반
-무스카트
-암만
-베이루트
-아디스아바바
-라고스
-카사블랑카
-튀니스
-알제
-요하네스버그
-다카르
-아크라
-달라스
-덴버
-필라델피아
-애틀랜타
-샌디에이고
-피닉스
-디트로이트
-내슈빌
-퀘벡
-캘거리
-과달라하라
-쿠스코
-라파스
-몬테비데오
-키토
-파나마시티
-산호세
-나고야
-요코하마
-오키나와
-히로시마
-나라
-고베
-가나자와
-광저우
-선전
-청두
-충칭
-시안
-항저우
-칭다오
-하얼빈
-구이린
-쿤밍
-양곤
-프놈펜
-씨엠립
-비엔티안
-루앙프라방
-푸껫
-파타야
-나트랑
-푸꾸옥
-코타키나발루
-페낭
-다르에스살람
-잔지바르
-인천
-대구
-광주
-대전
-수원
-제주
-전주
-경주
-강릉
-여수
-춘천
-포항`),
 korea: W(`경복궁
 창덕궁
 덕수궁
@@ -5757,7 +5752,7 @@ let hRelay=null, relayRemotes=new Map(), p2pRids=new Map();
 let lastTickSec=-1, renderedKey='';
 
 function hostNewState(prev){
-  return {ph:'lobby', cat:prev?prev.cat:(store.get('sq.cat')||'animal'), dur:prev?prev.dur:(v=>DURS.includes(v)?v:60)(Number(store.get('sq.dur')??60)),
+  return {ph:'lobby', cat:prev?prev.cat:(v=>CATS.some(c=>c.k===v)?v:'animal')(store.get('sq.cat')), dur:prev?prev.dur:(v=>DURS.includes(v)?v:60)(Number(store.get('sq.dur')??60)),
     deck:[], i:0, score:0, res:[], endAt:0, cntAt:0, startedAt:0,
     mime: prev ? !!prev.mime : store.get('sq.mime')==='1', cho: prev ? !!prev.cho : store.get('sq.cho')==='1'};
 }
@@ -6109,7 +6104,7 @@ function hostRender(force){
           const wrap=el('div',{class:'stage-wrap'});
           if(ic.flag){
             const img=el('img',{class:'flagimg',src:FLAG_URL(it.w),alt:''});
-            img.onerror=()=>{ const w=el('div',{class:'word',text:flagEmoji(it.w)}); img.replaceWith(w); fitText(w,wrap); };
+            img.onerror=()=>{ if(!img.dataset.fb){ img.dataset.fb='1'; img.src=FLAG_URL2(it.w); return; } const w=el('div',{class:'word',text:flagEmoji(it.w)}); img.replaceWith(w); fitText(w,wrap); };
             wrap.append(img);
             const nx=G.deck[(G.i+1)%G.deck.length]; if(nx && catOf(nx.c).flag){ const pre=new Image(); pre.src=FLAG_URL(nx.w); }   // 다음 국기 미리 불러오기
           }
