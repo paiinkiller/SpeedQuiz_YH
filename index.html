@@ -97,6 +97,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .photo{max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:var(--shadow)}
 .flagimg{width:auto;height:auto;max-height:100%;max-width:100%;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
 .credit{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--muted);opacity:.8}
+.photo.alpha{box-shadow:none;border-radius:0;filter:drop-shadow(0 8px 24px rgba(0,0,0,.45))}
 .photo.logo{background:#fff;padding:min(5vh,40px);max-width:min(100%,720px);max-height:100%}
 .cat small.need{color:var(--pass)}
 .stage-wrap{position:absolute;inset:10px 2vw;display:flex;align-items:center;justify-content:center}
@@ -5688,14 +5689,25 @@ async function blobHash(b){
   try{ const h=await crypto.subtle.digest('SHA-256', await b.arrayBuffer()); return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
   catch(e){ return 'size:'+b.size; }
 }
+/* 투명한 부분이 있는 사진(PNG 등)은 투명 배경을 살려서 PNG로, 나머지는 JPEG로 저장 */
+function hasAlpha(c){
+  try{ const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; for(let i=3;i<d.length;i+=4) if(d[i]<250) return true; }catch(e){}
+  return false;
+}
+async function canvasToPhoto(c, q=.86){
+  if(hasAlpha(c)) return await new Promise(res=>c.toBlob(b=>res(b),'image/png'));
+  const o=document.createElement('canvas'); o.width=c.width; o.height=c.height;
+  const g=o.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,o.width,o.height); g.drawImage(c,0,0);
+  return await new Promise(res=>o.toBlob(b=>res(b),'image/jpeg',q));
+}
 async function resizeImage(file, max=1000){
   const url=URL.createObjectURL(file);
   try{
     const img=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
     const s=Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight));
     const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*s); c.height=Math.round(img.naturalHeight*s);
-    const g2=c.getContext('2d'); g2.fillStyle='#fff'; g2.fillRect(0,0,c.width,c.height); g2.drawImage(img,0,0,c.width,c.height);
-    return await new Promise(res=>c.toBlob(b=>res(b),'image/jpeg',.86));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return await canvasToPhoto(c);
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -6108,7 +6120,7 @@ function hostRender(force){
             wrap.append(img);
             const nx=G.deck[(G.i+1)%G.deck.length]; if(nx && catOf(nx.c).flag){ const pre=new Image(); pre.src=FLAG_URL(nx.w); }   // 다음 국기 미리 불러오기
           }
-          else if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
+          else if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':'')+(ph.blob&&ph.blob.type==='image/png'?' alpha':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
           else {
             const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:dispText(it,G.cho)}); wrap.append(w); stage.append(wrap); fitText(w,wrap);
             if(ic.autoWiki && autoWikiOn() && !G.cho && !G.nopic){   // 위키 사진이 있으면 글자를 사진으로 바꿔요
@@ -6517,7 +6529,7 @@ async function scanDrop(){
       const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
       if(!c.width) throw new Error('empty');
       c.getContext('2d').drawImage(img,0,0);
-      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+      const blob=await canvasToPhoto(c,.9);
       drop.innerHTML=DROP_HTML;
       if(!blob) throw new Error('blob');
       await pmSave(blob);
