@@ -519,7 +519,7 @@ function wikiLeadImage(name, cat){
    .catch(()=>{ autoImg.delete(key); return {none:true}; });
   autoImg.set(key,pr); return pr;
 }
-function preloadAuto(it){ if(it && catOf(it.c).autoWiki && autoWikiOn() && !photoFor(it.c,it.w)) wikiLeadImage(it.w,it.c).then(v=>{ if(v.url){ const im=new Image(); im.src=v.url; } }); }
+function preloadAuto(it){ if(it && !(G&&G.nopic) && catOf(it.c).autoWiki && autoWikiOn() && !photoFor(it.c,it.w)) wikiLeadImage(it.w,it.c).then(v=>{ if(v.url){ const im=new Image(); im.src=v.url; } }); }
 const flagEmoji = code => String.fromCodePoint(...[...code.toUpperCase()].map(c=>127397+c.charCodeAt(0)));
 const DATA = {
 animal: W(`강아지
@@ -5754,7 +5754,7 @@ let lastTickSec=-1, renderedKey='';
 function hostNewState(prev){
   return {ph:'lobby', cat:prev?prev.cat:(v=>CATS.some(c=>c.k===v)?v:'animal')(store.get('sq.cat')), dur:prev?prev.dur:(v=>DURS.includes(v)?v:60)(Number(store.get('sq.dur')??60)),
     deck:[], i:0, score:0, res:[], endAt:0, cntAt:0, startedAt:0,
-    mime: prev ? !!prev.mime : store.get('sq.mime')==='1', cho: prev ? !!prev.cho : store.get('sq.cho')==='1'};
+    nopic: prev ? !!prev.nopic : store.get('sq.nopic')==='1', cho: prev ? !!prev.cho : store.get('sq.cho')==='1'};
 }
 function onlyPhotos(){ return store.get('sq.onlyPhotos')==='1'; }
 /* 문제 하나: w = 화면에 보이는 것, a = 정답 */
@@ -5950,7 +5950,7 @@ function hostCommand(d){
   switch(d.t){
     case 'cat': if(G.ph==='lobby' && CATS.some(c=>c.k===d.v)){ G.cat=d.v; store.set('sq.cat',d.v); } break;
     case 'dur': if(G.ph==='lobby' && DURS.includes(d.v)){ G.dur=d.v; store.set('sq.dur',String(d.v)); } break;
-    case 'mime': if(G.ph==='lobby'){ G.mime=!!d.v; store.set('sq.mime',G.mime?'1':'0'); } break;
+    case 'nopic': if(G.ph==='lobby'){ G.nopic=!!d.v; store.set('sq.nopic',G.nopic?'1':'0'); } break;
     case 'cho': if(G.ph==='lobby'){ G.cho=!!d.v; store.set('sq.cho',G.cho?'1':'0'); } break;
     case 'start': if(G.ph==='lobby' || G.ph==='end') hostStart(); break;
     case 'again': if(G.ph==='end') hostStart(); break;
@@ -6007,7 +6007,7 @@ function hostTick(){
 function hostSnapshot(){
   const it=curItem();
   const now=Date.now();
-  return {t:'s', ph:G.ph, cat:G.cat, dur:G.dur, mime:!!G.mime, cho:!!G.cho, score:G.score,
+  return {t:'s', ph:G.ph, cat:G.cat, dur:G.dur, nopic:!!G.nopic, cho:!!G.cho, score:G.score,
     cur: (G.ph==='play'&&it) ? {w:it.w, a:ansOf(it), c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
     rem: G.ph==='play' && G.dur ? Math.max(0,G.endAt-now) : 0,
     el: G.ph==='play' && !G.dur ? now-G.startedAt : 0,
@@ -6049,7 +6049,7 @@ function startBlockMsg(cat, remote){
 function renderModes(box, st, send){
   box.textContent='';
   box.append(
-    el('button',{class:'mode-btn'+(st.mime?' on':''),onclick:()=>send({t:'mime',v:!st.mime})}, el('b',{text:(st.mime?'✅ ':'')+'🙊 몸으로 말해요'}), el('span',{text:'말 대신 몸짓으로만 설명'})),
+    el('button',{class:'mode-btn'+(st.nopic?' on':''),onclick:()=>send({t:'nopic',v:!st.nopic})}, el('b',{text:(st.nopic?'✅ ':'')+'🔤 사진 없이 게임하기'}), el('span',{text:'사진이 있어도 글자로 보여줘요'})),
     el('button',{class:'mode-btn'+(st.cho?' on':''),onclick:()=>send({t:'cho',v:!st.cho})}, el('b',{text:(st.cho?'✅ ':'')+'ㄱㅅ 초성 모드'}), el('span',{text:'초성을 보고 다 같이 맞히기'})));
 }
 function renderDurGrid(box, sel, onPick){
@@ -6075,7 +6075,7 @@ function hostRender(force){
     renderModes($('#hModes'), G, m=>hostCommand(m));
     const ok=canStart(G.cat);
     $('#hStart').disabled=!ok;
-    $('#hStart').textContent= ok ? `게임 시작 · ${catOf(G.cat).n} · ${durLabel(G.dur)}${G.mime?' · 🙊':''}${G.cho?' · ㄱㅅ':''}` : startBlockMsg(G.cat,false);
+    $('#hStart').textContent= ok ? `게임 시작 · ${catOf(G.cat).n} · ${durLabel(G.dur)}${G.nopic?' · 🔤':''}${G.cho?' · ㄱㅅ':''}` : startBlockMsg(G.cat,false);
     renderedKey='';
     return;
   }
@@ -6089,7 +6089,7 @@ function hostRender(force){
       const key='c'+s;
       if(key!==renderedKey||force){
         renderedKey=key; stage.textContent='';
-        stage.append(el('div',{style:'text-align:center'}, el('div',{class:'count',text:s}), el('div',{class:'ready-msg',text: G.cho ? '초성을 보고 다 같이 맞혀요!' : G.mime ? '🙊 말하면 안 돼요! 몸짓으로만 설명해요' : '설명하는 사람은 화면 앞에 서 주세요!'})));
+        stage.append(el('div',{style:'text-align:center'}, el('div',{class:'count',text:s}), el('div',{class:'ready-msg',text: G.cho ? '초성을 보고 다 같이 맞혀요!' : '설명하는 사람은 화면 앞에 서 주세요!'})));
       }
       $('#hTimer').textContent=G.dur?fmtTime(G.dur*1000):'∞'; $('#hTimer').classList.remove('low');
       $('#hBar').style.width='100%'; $('#hBar').classList.remove('low');
@@ -6100,7 +6100,7 @@ function hostRender(force){
         renderedKey=key; stage.textContent='';
         if(it){
           const ic=catOf(it.c);
-          const ph = ic.photo ? photoFor(it.c,it.w) : null;
+          const ph = (ic.photo && !G.nopic) ? photoFor(it.c,it.w) : null;
           const wrap=el('div',{class:'stage-wrap'});
           if(ic.flag){
             const img=el('img',{class:'flagimg',src:FLAG_URL(it.w),alt:''});
@@ -6111,7 +6111,7 @@ function hostRender(force){
           else if(ph) wrap.append(el('img',{class:'photo'+(ic.logo?' logo':''),src:ph.url,alt:'',referrerpolicy:'no-referrer'}));
           else {
             const w=el('div',{class:'word'+(it.c==='hanja'?' hanja':''),text:dispText(it,G.cho)}); wrap.append(w); stage.append(wrap); fitText(w,wrap);
-            if(ic.autoWiki && autoWikiOn() && !G.cho){   // 위키 사진이 있으면 글자를 사진으로 바꿔요
+            if(ic.autoWiki && autoWikiOn() && !G.cho && !G.nopic){   // 위키 사진이 있으면 글자를 사진으로 바꿔요
               const myKey=renderedKey;
               wikiLeadImage(it.w,it.c).then(v=>{
                 if(!v.url || renderedKey!==myKey) return;
@@ -6121,8 +6121,7 @@ function hostRender(force){
             }
             const nx=G.deck[(G.i+1)%G.deck.length], nx2=G.deck[(G.i+2)%G.deck.length]; preloadAuto(nx); preloadAuto(nx2);
           }
-          if(G.mime) stage.append(el('div',{class:'mode-pill',text:'🙊 말하지 말고 몸짓으로!'}));
-          else if(G.cho) stage.append(el('div',{class:'mode-pill cho',text:'ㄱㅅ 초성 퀴즈'}));
+          if(G.cho) stage.append(el('div',{class:'mode-pill cho',text:'ㄱㅅ 초성 퀴즈'}));
           if(!wrap.parentNode) stage.append(wrap);
           if(G.cat==='all') $('#hCatLabel').textContent=ic.e+' '+ic.n;
         }
@@ -6974,7 +6973,7 @@ function remoteState(s, via){
     const playing=s.ph==='play'&&s.cur;
     $('#rOk').disabled=!playing; $('#rPass').disabled=!playing;
     if(s.ph==='count'){
-      $('#rAnsLbl').textContent= s.cho ? '곧 시작해요 · 초성 모드' : s.mime ? '곧 시작해요 · 몸으로 말해요' : '곧 시작해요';
+      $('#rAnsLbl').textContent= s.cho ? '곧 시작해요 · 초성 모드' : '곧 시작해요';
       $('#rAnswer').textContent=Math.max(1,Math.ceil(s.cnt/1000));
       $('#rTimer').textContent=s.dur?fmtTime(s.dur*1000):'∞';
       $('#rTimeLbl').textContent=s.dur?'남은 시간':'지난 시간';
