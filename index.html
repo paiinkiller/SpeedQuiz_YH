@@ -311,6 +311,18 @@ input:focus,select:focus{border-color:var(--accent)}
   </div>
 </div>
 
+<!-- admin password -->
+<div class="overlay hidden" id="adminModal" style="z-index:55">
+  <div class="card" style="max-width:360px;width:100%;text-align:center">
+    <div style="font-size:40px">🛠</div>
+    <h3 style="margin:6px 0">관리자 모드</h3>
+    <p class="muted" style="font-size:14px;margin:0 0 12px">비밀번호 4자리를 입력해 주세요</p>
+    <input id="adminIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="width:100%;font-size:34px;text-align:center;letter-spacing:18px;font-weight:900">
+    <div id="adminErr" style="color:var(--danger);font-size:14px;min-height:20px;margin-top:8px"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="ghost" id="adminCancel">취소</button><button class="primary" id="adminOk" style="flex:1">들어가기</button></div>
+  </div>
+</div>
+
 <!-- question manager -->
 <div class="overlay hidden" id="qModal">
   <div class="card modal">
@@ -376,12 +388,18 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="backup">
         <button id="pmExport">💾 백업 파일로 저장</button>
         <button id="pmImportBtn">📂 백업 불러오기</button>
-        <button id="pmEncMake">🔒 암호 백업 만들기 (GitHub용)</button>
-        <button id="pmEncLoad">🔓 GitHub 사진 묶음 불러오기</button>
         <button id="pmBulkBtn">🗂 여러 장 한꺼번에 올리기</button>
+        <button id="pmAdminBtn">🛠 관리자 모드</button>
+      </div>
+      <div id="pmAdmin" class="hidden" style="margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:14px">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px">🛠 관리자 모드 <button class="ghost" id="pmAdminLock" style="margin-left:auto;padding:6px 10px;font-size:13px">잠그기</button></div>
+        <div class="backup">
+          <button id="pmEncMake">🔒 암호 백업 만들기 (GitHub용)</button>
+          <button id="pmEncLoad">🔓 GitHub 사진 묶음 불러오기</button>
+        </div>
+        <div class="tip">• <b>암호 백업 (GitHub용)</b>: 숫자 4자리 암호를 건 파일을 만들어요. index.html과 같은 곳에 올려 두면, 게임을 열 때 암호만 넣으면 사진이 자동으로 들어와요.</div>
       </div>
       <div class="tip">• <b>여러 장 한꺼번에</b>: 파일 이름이 정답이 돼요 (예: <b>아이유.jpg</b>). 지금 선택한 탭에 저장돼요.<br>
-      • <b>암호 백업 (GitHub용)</b>: 숫자 4자리 암호를 건 파일을 만들어요. index.html과 같은 곳에 올려 두면, 게임을 열 때 암호만 넣으면 사진이 자동으로 들어와요.<br>
       • 아이패드 사파리는 오래 안 쓴 사이트의 저장 데이터를 지울 수 있어요. 사파리 공유 버튼 → <b>홈 화면에 추가</b>로 설치하고, 사진을 모은 뒤에는 <b>백업 파일로 저장</b>해 두세요.</div>
     </div>
     <input id="pmFile" type="file" accept="image/*" class="hidden">
@@ -6786,6 +6804,24 @@ async function loadEncPack(manual){
   }
 }
 $('#pmEncLoad').addEventListener('click',()=>loadEncPack(true));
+
+/* ===== 관리자 모드: GitHub 사진 올리기·불러오기는 비밀번호를 넣어야 보여요 ===== */
+const ADMIN_HASH='cad7702cc0d27de09cf5febc7b80efeaf602dca42eaa58fca50dfb9d81ea8068';   // 비밀번호 해시 (원래 숫자는 코드에 안 남겨요)
+async function adminHash(v){ const h=await crypto.subtle.digest('SHA-256', new TextEncoder().encode('speedquiz-admin:'+v)); return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+function adminUI(){ const on=store.sget('sq.admin')==='1'; $('#pmAdmin').classList.toggle('hidden',!on); $('#pmAdminBtn').classList.toggle('hidden',on); }
+$('#pmAdminBtn').addEventListener('click',()=>{ $('#adminIn').value=''; $('#adminErr').textContent=''; $('#adminModal').classList.remove('hidden'); setTimeout(()=>$('#adminIn').focus(),50); });
+async function adminTry(){
+  const v=$('#adminIn').value.trim();
+  if(!/^\d{4}$/.test(v)){ $('#adminErr').textContent='숫자 4자리를 입력해 주세요'; return; }
+  let ok=false; try{ ok=(await adminHash(v))===ADMIN_HASH; }catch(e){}
+  if(!ok){ $('#adminErr').textContent='비밀번호가 맞지 않아요'; $('#adminIn').value=''; $('#adminIn').focus(); return; }
+  store.sset('sq.admin','1'); $('#adminModal').classList.add('hidden'); adminUI();
+}
+$('#adminOk').addEventListener('click',adminTry);
+$('#adminIn').addEventListener('keydown',e=>{ if(e.key==='Enter') adminTry(); });
+$('#adminCancel').addEventListener('click',()=>$('#adminModal').classList.add('hidden'));
+$('#pmAdminLock').addEventListener('click',()=>{ store.sset('sq.admin','0'); adminUI(); });
+adminUI();
 function toast(t){
   const d=el('div',{style:'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 18px;box-shadow:var(--shadow);font-weight:700;font-size:15px;max-width:90vw;text-align:center',text:t});
   document.body.append(d); setTimeout(()=>d.remove(),5000);
