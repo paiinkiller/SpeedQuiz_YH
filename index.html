@@ -5895,7 +5895,7 @@ function hostRelayStart(){
     if(m.t==='claim'){ if(m.hid!==HID) hRelay.sendHost({t:'taken', to:m.hid, hid:HID}); return; }      // 이 코드는 내가 쓰는 중
     if(m.t==='taken'){ if(m.to===HID && !codeOwned){ clearTimeout(claimTimer); changeHostCode('relay'); } return; }  // 이미 다른 화면이 쓰는 코드
     if(m.t==='s') return;
-    if(m.rid) relayRemotes.set(m.rid, Date.now());
+    if(m.rid && !m.dup) relayRemotes.set(m.rid, Date.now());
     if(m.t==='hello'||m.t==='ping'){ if(m.t==='hello'){ hRelay.send(hostSnapshot()); SFX.count(); } updateHostConn(); return; }
     hostCommand(m);
   }, ok=>{
@@ -5992,12 +5992,13 @@ function hostCommand(d){
     case 'hello': break;
     default: return;
   }
-  hostSave(); hostRender(); hostBroadcast();
+  hostBroadcast(); hostRender(); hostSave();
 }
 let lastAnswerId=null;
 function hostAnswer(ok, id){
   if(G.ph!=='play') return;
   if(id && id===lastAnswerId) return;           // 중복 입력 방지
+  if(id && String(id).replace(/^h/,'')!==G.i+':'+G.res.length) return;   // 지금 문제에 대한 입력만 받아요 (두 길로 온 같은 입력은 한 번만)
   lastAnswerId=id;
   const it=curItem(); if(!it) return;
   G.res.push({w: catOf(it.c).pair ? `${it.w} ${ansOf(it)}` : ansOf(it), ok:ok?1:0, c:it.c, k:ansOf(it)});
@@ -6034,11 +6035,14 @@ function hostTick(){
     hostTimerUI();
   }
 }
+const HOST_BOOT=Date.now(); let hostSeq=0;
+function snapItem(it, id){ return it ? {w:it.w, a:ansOf(it), c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id} : null; }
 function hostSnapshot(){
   const it=curItem();
   const now=Date.now();
-  return {t:'s', ph:G.ph, cat:G.cat, dur:G.dur, nopic:!!G.nopic, cho:!!G.cho, score:G.score,
-    cur: (G.ph==='play'&&it) ? {w:it.w, a:ansOf(it), c:it.c, ph: catOf(it.c).photo && !!photoFor(it.c,it.w), id:G.i+':'+G.res.length} : null,
+  const nxIt = (G.ph==='play' && G.i+1<G.deck.length) ? G.deck[G.i+1] : null;   // 리모컨이 응답을 기다리지 않고 바로 다음 문제를 보여줄 수 있게
+  return {t:'s', bt:HOST_BOOT, seq:++hostSeq, nx: snapItem(nxIt, (G.i+1)+':'+(G.res.length+1)), ph:G.ph, cat:G.cat, dur:G.dur, nopic:!!G.nopic, cho:!!G.cho, score:G.score,
+    cur: (G.ph==='play'&&it) ? snapItem(it, G.i+':'+G.res.length) : null,
     rem: G.ph==='play' && G.dur ? Math.max(0,G.endAt-now) : 0,
     el: G.ph==='play' && !G.dur ? now-G.startedAt : 0,
     cnt: G.ph==='count' ? Math.max(0,G.cntAt-now) : 0,
@@ -6840,14 +6844,14 @@ function hostPress(kind){
   audioUnlock();
   hostCommand({t:kind, id:'h'+G.i+':'+G.res.length});
 }
-$('#hOk').addEventListener('click',()=>hostPress('ok'));
+$('#hOk').addEventListener('pointerdown',e=>{ e.preventDefault(); hostPress('ok'); });
 let finArm=0;
 $('#hFinish').addEventListener('click',()=>{
   const b=$('#hFinish');
   if(Date.now()-finArm>3000){ finArm=Date.now(); b.textContent='한 번 더 누르면 결과 보기'; b.classList.add('armed'); setTimeout(()=>{ b.textContent='⏹ 끝내기'; b.classList.remove('armed'); },3000); return; }
   finArm=0; b.textContent='⏹ 끝내기'; b.classList.remove('armed'); hostCommand({t:'stop'});
 });
-$('#hPass').addEventListener('click',()=>hostPress('pass'));
+$('#hPass').addEventListener('pointerdown',e=>{ e.preventDefault(); hostPress('pass'); });
 /* 키보드가 연결된 경우: Enter = 정답, 스페이스/→ = 패스 */
 document.addEventListener('keydown',e=>{
   if(!isHostMode || !G || G.ph!=='play' || !$('#photoModal').classList.contains('hidden') || !$('#qModal').classList.contains('hidden')) return;
@@ -6988,13 +6992,22 @@ function remoteRetry(full){
 }
 function remoteSend(cmd){
   cmd=Object.assign({rid:RID},cmd);
+  if(cmd.t==='ok'||cmd.t==='pass'){   // 정답/패스는 직접 연결과 중계 양쪽으로 동시에 보내서 먼저 도착한 쪽을 써요
+    let sent=false;
+    if(rConn && rConn.open){ try{ rConn.send(cmd); sent=true; }catch(e){} }
+    if(rRelay && rRelay.ok){ const p2pGood = sent && Date.now()-rP2PSeen<4000; if(rRelay.send(p2pGood?Object.assign({dup:1},cmd):cmd)) sent=true; }
+    return sent;
+  }
   if(rConn && rConn.open && Date.now()-rP2PSeen<4000){ try{ rConn.send(cmd); return true; }catch(e){} }
   if(rRelay && rRelay.ok) return rRelay.send(cmd);
   if(rConn && rConn.open){ try{ rConn.send(cmd); return true; }catch(e){} }
   return false;
 }
 let prevPh='';
+let rSeqBt=0, rSeq=0, rPend=null;
 function remoteState(s, via){
+  if(s.bt){ if(s.bt===rSeqBt && s.seq<=rSeq) return; rSeqBt=s.bt; rSeq=s.seq; }   // 늦게 도착한 예전 상태는 버려요
+  if(rPend && !s.local){ if(Date.now()<rPend.until && s.ph==='play' && s.cur && s.cur.id===rPend.id) return; rPend=null; }   // 방금 넘긴 문제가 다시 보이지 않게
   S=s; rLastSeen=Date.now();
   clearTimeout(rJoinTimer); $('#rErr').classList.add('hidden');
   if(via && via!==rVia){ rVia=via; }
@@ -7055,10 +7068,17 @@ let lastPress=0;
 function press(kind){
   const now=Date.now(); if(now-lastPress<300) return; lastPress=now;
   if(!S || S.ph!=='play' || !S.cur) return;
-  if(remoteSend({t:kind, id:S.cur.id})){ buzz(kind==='ok'?40:20); }
+  if(remoteSend({t:kind, id:S.cur.id})){
+    buzz(kind==='ok'?40:20);
+    if(S.nx){   // 아이패드 답을 기다리지 않고 리모컨 화면을 바로 다음 문제로
+      rPend={id:S.cur.id, until:Date.now()+2000};
+      remoteState(Object.assign({}, S, {bt:0, local:1, cur:S.nx, nx:null, score:S.score+(kind==='ok'?1:0),
+        rem:Math.max(0,rDeadline-Date.now()), el: rStartedAt?Date.now()-rStartedAt:0}), rVia);
+    }
+  }
 }
-$('#rOk').addEventListener('click',()=>press('ok'));
-$('#rPass').addEventListener('click',()=>press('pass'));
+$('#rOk').addEventListener('pointerdown',e=>{ e.preventDefault(); press('ok'); });     // 손가락을 대는 순간 반응
+$('#rPass').addEventListener('pointerdown',e=>{ e.preventDefault(); press('pass'); });
 $('#rStart').addEventListener('click',()=>remoteSend({t:'start'}));
 $('#rAgain').addEventListener('click',()=>remoteSend({t:'again'}));
 $('#rToLobby').addEventListener('click',()=>remoteSend({t:'lobby'}));
